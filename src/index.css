@@ -314,7 +314,7 @@ a.list-row, button.list-row { text-decoration: none; color: inherit; background:
 .tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
   background: var(--card); border-top: 1px solid var(--line);
-  display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: env(safe-area-inset-bottom);
+  display: grid; grid-template-columns: repeat(5, 1fr); padding-bottom: env(safe-area-inset-bottom);
 }
 .tabs a {
   height: var(--tab-h); display: grid; place-items: center; align-content: center; gap: 4px;
@@ -410,3 +410,18 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 .pill.diet.off::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 .tile.original { box-shadow: inset 0 0 0 2px var(--green-700), var(--shadow-card); }
 .tile .badge-orig { position: absolute; top: 8px; left: 8px; background: var(--green-700); color: #fff; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+
+/* Winkelen */
+.topbar .grow { flex: 1; min-width: 0; display: grid; }
+.topbar .grow h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-row.aisle { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; font-size: 16px; font-weight: 600; color: var(--ink); text-align: left; cursor: pointer; }
+.list-row.aisle:last-child { border-bottom: 0; }
+.list-row.aisle svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.shelves { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 12px; padding: 0 16px 4px; scrollbar-width: none; }
+.shelves::-webkit-scrollbar { display: none; }
+.shelves .chip { flex: none; }
+.basket-row .info s { color: var(--muted); }
+.basket-row .info .deal { color: var(--order-ink); }
+.basket-row .pill.bonus { justify-self: start; font-size: 12px; padding: 2px 8px; }
+.sheet .basket { margin: 8px -4px 16px; }
+.search-bar.page { margin: 12px 0; }
