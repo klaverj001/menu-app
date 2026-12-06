@@ -14,7 +14,7 @@ export default function Shopping({ data, isOwner, onChange }: { data: HouseholdD
   const { store, id, picnic_linked } = data.household
   return (
     <Deliveries upcoming={upcoming} doneLabel={store ? 'besteld' : 'gedaan'}
-      top={<StoreSwitch householdId={id} store={store} isOwner={isOwner} onChange={onChange} />}
+      top={<StoreSwitch householdId={id} store={store} picnicLinked={picnic_linked} isOwner={isOwner} onChange={onChange} />}
       render={(d) => store
         ? <StoreBasket key={`${d.id}-${store}`} delivery={d} store={store} householdId={id} picnicLinked={picnic_linked} />
         : <StoreList key={d.id} delivery={d} />} />

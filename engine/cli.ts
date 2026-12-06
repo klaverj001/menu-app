@@ -49,7 +49,8 @@
 //                                           empty baskets, profiles to read and first menus
 //                                           (nothing_to_do: true = stop; busy: an earlier run still holds the work)
 //   done                                    the app check is finished: release its hold on the work
-//   alerts                                  problems the watcher wrote (each shown once) + a watcher that went silent
+//   alerts                                  problems the watcher wrote (each shown once) + a watcher that went silent + check
+//   check                                   the app's data: meals without recipe/photo, days no shopping day buys for, deliveries without covers
 //   remind                                  order reminders (no AI, from 10:00, once per delivery): deliveries within 3 days
 //   files [sub/folder] [--find text]        list files under C:/Users/Jimmy/Documents/meal-planner (scheduled runs
 //                                           can't use ls/Glob/Grep without a prompt); --find: lines containing text
@@ -152,6 +153,39 @@ async function remindDue() {
   return reminded
 }
 
+/** What the app shows must hold together. Problems, in plain English, per approved household:
+ *  meals without a recipe or photo, days from tomorrow that no shopping day buys for, shopping days without covers. */
+async function checkData() {
+  const ok = await approved()
+  const local = (ms: number) => new Date(ms).toLocaleDateString('sv-SE')
+  const tomorrow = local(Date.now() + 864e5)
+  const hs = await must(db.from('households').select('id, name').in('id', ok))
+  const plans = await must(db.from('plans').select('id, household_id').in('household_id', ok).neq('status', 'archived'))
+  const days = plans.length ? await must(db.from('plan_days').select('plan_id, day, breakfast, lunch, dinner, away').in('plan_id', plans.map((p) => p.id)).gte('day', tomorrow).order('day')) : []
+  const recipes = await must(db.from('recipes').select('slug, household_id, photo_path'))
+  const ds = await must(db.from('deliveries').select('household_id, delivers_on, covers_from, covers_to, status').in('household_id', ok).gte('delivers_on', local(Date.now() - 7 * 864e5)).neq('status', 'skipped'))
+  const problems: string[] = []
+  for (const h of hs) {
+    const mine = days.filter((d) => plans.find((p) => p.id === d.plan_id)?.household_id === h.id)
+    const noRecipe = new Set<string>(), noPhoto = new Set<string>(), uncovered: string[] = []
+    for (const d of mine) {
+      for (const s of ['breakfast', 'lunch', 'dinner'] as const) {
+        const m = d[s] as { recipe?: string; title?: string } | null
+        if (!m) continue
+        const r = m.recipe && (recipes.find((x) => x.slug === m.recipe && x.household_id === h.id) ?? recipes.find((x) => x.slug === m.recipe && !x.household_id))
+        if (!r) noRecipe.add(m.recipe ?? m.title ?? '?'); else if (!r.photo_path) noPhoto.add(m.recipe!)
+      }
+      if (!d.away && d.dinner && !ds.some((x) => x.household_id === h.id && x.covers_from && x.covers_to && x.covers_from <= d.day && x.covers_to >= d.day)) uncovered.push(d.day)
+    }
+    const noCovers = ds.filter((x) => x.household_id === h.id && x.delivers_on >= tomorrow && (!x.covers_from || !x.covers_to)).map((x) => x.delivers_on)
+    if (noRecipe.size) problems.push(`${h.name}: meals without a recipe in the app (no photo, no steps): ${[...noRecipe].join(', ')}`)
+    if (noPhoto.size) problems.push(`${h.name}: dishes without a photo: ${[...noPhoto].join(', ')}`)
+    if (uncovered.length) problems.push(`${h.name}: no shopping day buys for ${uncovered[0]}${uncovered.length > 1 ? ` .. ${uncovered[uncovered.length - 1]} (${uncovered.length} days)` : ''}`)
+    if (noCovers.length) problems.push(`${h.name}: shopping days without covers_from/covers_to: ${noCovers.join(', ')}`)
+  }
+  return problems
+}
+
 /** Deliveries still to order with an empty basket for a store (`empty`), so switching store always finds one. */
 async function toFill() {
   const ok = await approved()
@@ -237,9 +271,12 @@ async function main() {
     case 'allowed':
       out(await must(db.from('signup_allowlist').select('*').order('added_at')))
       break
-    case 'profile':
-      out(await must(db.from('profiles').select('*').eq('household_id', args[0]).single()))
+    case 'profile': {   // answers.store is always the household's current store (households.store; 'self' = no store)
+      const p = await must(db.from('profiles').select('*').eq('household_id', args[0]).single())
+      const h = await must(db.from('households').select('store, picnic_linked').eq('id', args[0]).single())
+      out({ ...p, store: h.store ?? 'self', picnic_linked: h.picnic_linked, answers: p.answers && { ...p.answers, store: h.store ?? 'self', picnic: h.store === 'picnic' } })
       break
+    }
     case 'to-review': {
       const ok = new Set((await must(db.from('planner_access').select('household_id'))).map((r) => r.household_id))
       const rows = await must(db.from('profiles').select('household_id, updated_at, reviewed_at, answers, questions'))
@@ -285,6 +322,10 @@ async function main() {
     }
     case 'delivery': {
       const d = readJson(args[1])
+      // covers_from/covers_to say which days' meals it buys for: the menu, "Ander menu" and swaps depend on them.
+      if (!d.covers_from || !d.covers_to) fail('delivery refused: covers_from and covers_to (first and last day it buys for) are required')
+      const was = await must(db.from('deliveries').select('status').eq('household_id', args[0]).eq('delivers_on', d.delivers_on))
+      if (was[0]?.status === 'ordered') fail('delivery refused: the household already ordered this one')
       const row = await must(db.from('deliveries').upsert({ ...d, household_id: args[0], updated_at: new Date().toISOString() },
         { onConflict: 'household_id,delivers_on' }).select('id').single())
       out(row)
@@ -296,6 +337,19 @@ async function main() {
     case 'import-plan': {
       const hh = args[0]
       const p = readJson(args[1])
+      // Every meal must point at a recipe in `recipe` (the app takes title, photo and steps from it). Checked before
+      // anything is written: a meal without one shows no photo and no recipe in the app.
+      const library = await must(db.from('recipes').select('slug, photo_path').or(`household_id.eq.${hh},household_id.is.null`))
+      const known = new Set([...Object.keys(p.recipes ?? {}), ...library.map((r) => r.slug)])
+      const bad: string[] = []
+      for (const d of p.days as Record<string, any>[]) for (const s of ['breakfast', 'lunch', 'dinner']) {
+        const m = d[s]
+        if (!m) continue
+        if (!m.recipe && m.slug) { m.recipe = m.slug; delete m.slug }
+        if (!m.recipe) bad.push(`${d.day} ${s}: no "recipe"`)
+        else if (!known.has(m.recipe)) bad.push(`${d.day} ${s}: recipe "${m.recipe}" not in the library (import-recipes first)`)
+      }
+      if (bad.length) fail(`import-plan refused, nothing written:\n${bad.join('\n')}`)
       const old = await must(db.from('plans').select('id').eq('household_id', hh).eq('starts_on', p.starts_on))
       if (old.length) await must(db.from('plans').delete().in('id', old.map((o) => o.id)).select('id'))
       const plan = await must(db.from('plans').insert({ household_id: hh, period_label: p.period_label, starts_on: p.starts_on,
@@ -303,7 +357,11 @@ async function main() {
       await must(db.from('plan_days').insert(p.days.map((d: Record<string, unknown>) => ({ ...d, plan_id: plan.id }))).select('day'))
       const recipes = Object.entries(p.recipes ?? {}).map(([slug, r]) => ({ ...(r as object), slug, household_id: hh }))
       if (recipes.length) await must(db.from('recipes').upsert(recipes, { onConflict: 'household_id,slug' }).select('slug'))
-      out({ plan_id: plan.id, days: p.days.length, recipes: recipes.length })
+      // Dishes still without a photo: make and upload them (food_images.py + upload-photo) before telling the household.
+      const withPhoto = new Set(library.filter((r) => r.photo_path).map((r) => r.slug))
+      const noPhoto = [...new Set((p.days as Record<string, any>[]).flatMap((d) => ['breakfast', 'lunch', 'dinner'].map((s) => d[s]?.recipe)))]
+        .filter((s) => s && !withPhoto.has(s))
+      out({ plan_id: plan.id, days: p.days.length, recipes: recipes.length, no_photo: noPhoto })
       break
     }
     case 'recipes': {   // the household's library: what exists, for which meals, with or without photo
@@ -374,9 +432,14 @@ async function main() {
       const hour = new Date().getHours()
       const silent = hour >= 8 && hour < 23 && Date.now() - beat > 70 * 60_000
       const problems = [...lines, ...(silent ? [{ kind: 'watcher', ok: false, text: `The watcher has been silent since ${beat ? new Date(beat).toLocaleString('nl-NL') : 'ever'}: it is not running. Start it with: Start-ScheduledTask -TaskName "Hello Klaver watcher"` }] : [])]
+      // The app's data checked every time (reported each hour while it is wrong).
+      for (const text of await checkData()) problems.push({ kind: 'data', ok: false, text })
       out({ problems, nothing_wrong: !problems.length })
       break
     }
+    case 'check':   // the data check alone
+      out(await checkData())
+      break
     case 'done':   // the app check finished its work: the next run may take new work
       rmSync(join(here, '.app-check.lock'), { force: true })
       out({ ok: true })

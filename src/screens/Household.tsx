@@ -5,10 +5,9 @@ import { supabase } from '../lib/supabase'
 import { friendly } from '../lib/errors'
 import { disablePush, enablePush, pushState, type PushState } from '../lib/push'
 import ProfileCard from '../components/ProfileCard'
-import PicnicLink from '../components/PicnicLink'
+import { useStoreChoice } from '../components/useStoreChoice'
 import Admin from '../components/Admin'
 import { picnic } from '../lib/picnic'
-import { setStore } from '../lib/shop'
 import { PlusIcon } from '../components/Icons'
 import { Field, Sheet, Toast, type ToastMsg } from '../components/ui'
 
@@ -36,22 +35,17 @@ export default function HouseholdScreen({ data, me, onChange }: { data: Househol
 
 const STORES = [
   { id: 'ah', label: 'Albert Heijn', text: 'Per bezorging staat er een mandje met AH-producten voor je klaar, met de Bonus al meegerekend. Met Bestellen gaat alles in één keer naar je eigen AH-mandje. Je hebt alleen een gratis AH-account nodig.' },
-  { id: 'picnic', label: 'Picnic', text: 'Per bezorging staat er een mandje met Picnic-producten voor je klaar. Met Bestellen gaat alles in één keer naar je Picnic-app. Koppel daarvoor hieronder je Picnic-account.' },
+  { id: 'picnic', label: 'Picnic', text: 'Per bezorging staat er een mandje met Picnic-producten voor je klaar. Met Bestellen gaat alles in één keer naar je Picnic-app.' },
   { id: null, label: 'Zelf naar de winkel', text: 'Je krijgt per boodschappendag een lijst in het Winkelmandje, om in de winkel af te vinken.' },
 ] as const
 
 function Groceries({ data, isOwner, onChange, toast }: { data: HouseholdData; isOwner: boolean; onChange: () => void; toast: (t: ToastMsg) => void }) {
-  const [linking, setLinking] = useState(false)
   const store = data.household.store
   const linked = data.household.picnic_linked
-  async function choose(s: 'ah' | 'picnic' | null) {
-    if (s === store) return
-    try { await setStore(data.household.id, s) } catch (e) { toast({ text: friendly(e) }); return }
-    onChange()
-    toast({ text: s ? `Jullie doen boodschappen bij ${s === 'ah' ? 'Albert Heijn' : 'Picnic'}` : 'Jullie krijgen een boodschappenlijst' })
-  }
+  const { choose, linkSheet } = useStoreChoice({ householdId: data.household.id, store, picnicLinked: linked, onError: (text) => toast({ text }),
+    onChanged: (s) => { onChange(); toast({ text: s ? `Jullie doen boodschappen bij ${s === 'ah' ? 'Albert Heijn' : 'Picnic'}` : 'Jullie doen zelf de boodschappen' }) } })
   async function unlink() {
-    if (!confirm('Picnic ontkoppelen? De planner vult jullie mandje dan niet meer.')) return
+    if (!confirm('Picnic ontkoppelen? Dan doen jullie voortaan zelf de boodschappen, tot je een andere winkel kiest.')) return
     try { await picnic.unlink(data.household.id); onChange(); toast({ text: 'Picnic ontkoppeld' }) } catch (e) { toast({ text: friendly(e) }) }
   }
   return (
@@ -64,16 +58,13 @@ function Groceries({ data, isOwner, onChange, toast }: { data: HouseholdData; is
         ))}
       </div>
       <p className="small muted" style={{ padding: '0 16px' }}>{STORES.find((s) => s.id === store)?.text}</p>
-      {store === 'picnic' && <>
+      {store === 'picnic' && linked && (
         <div className="list-row">
-          <span className="grow">{linked ? 'Picnic is gekoppeld' : 'Picnic is nog niet gekoppeld'}</span>
-          {linked
-            ? <button className="btn ghost small" onClick={unlink}>Ontkoppelen</button>
-            : <button className="btn small" onClick={() => setLinking(true)}>Picnic koppelen</button>}
+          <span className="grow">Picnic is gekoppeld</span>
+          <button className="btn ghost small" onClick={unlink}>Ontkoppelen</button>
         </div>
-        {linking && <PicnicLink householdId={data.household.id} onClose={() => setLinking(false)}
-          onLinked={() => { setLinking(false); onChange(); toast({ text: 'Picnic is gekoppeld' }) }} />}
-      </>}
+      )}
+      {linkSheet}
       <div style={{ height: 8 }} />
     </section>
   )

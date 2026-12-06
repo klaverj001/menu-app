@@ -8,6 +8,8 @@ import {
 import { shareInvite, initials } from '../screens/Household'
 import { BackIcon, CheckIcon, HeartIcon, PlusIcon, XIcon } from './Icons'
 import { Field, Photo } from './ui'
+import { useStoreChoice } from './useStoreChoice'
+import type { Store } from '../lib/shop'
 
 type Props = { householdId: string; myName: string; myEmail: string; isOwner: boolean; startStep?: number; onClose: () => void }
 type TastePhoto = { slug: string; title: string; photo_path: string }
@@ -27,15 +29,21 @@ export default function ProfileWizard({ householdId, myName, myEmail, isOwner, s
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<Invited[] | null>(null)
+  const [linked, setLinked] = useState(false)
+  // The store is household-wide: the owner's pick switches it right away, like under Huishouden (Picnic: link first).
+  const { choose: chooseStore, linkSheet } = useStoreChoice({ householdId, store: a?.store === 'self' ? null : (a?.store ?? null) as Store | null,
+    picnicLinked: linked, onError: (text) => setError(text),
+    onChanged: (st) => { if (st === 'picnic') setLinked(true); setA((cur) => cur && { ...cur, store: st ?? 'self', picnic: st === 'picnic' }) } })
 
   useEffect(() => {
     Promise.all([
       supabase.from('profiles').select('answers').eq('household_id', householdId).maybeSingle(),
-      supabase.from('households').select('store').eq('id', householdId).maybeSingle(),
+      supabase.from('households').select('store, picnic_linked').eq('id', householdId).maybeSingle(),
     ]).then(([{ data }, { data: h }]) => {
       const saved = (data?.answers ?? {}) as Partial<Answers>
       // The household's store (Huishouden) wins; older answers only knew Picnic yes/no.
-      const store: Shop | undefined = h?.store ?? saved.store ?? (saved.picnic === undefined ? undefined : saved.picnic ? 'picnic' : 'self')
+      setLinked(!!h?.picnic_linked)
+      const store: Shop | undefined = h ? (h.store ?? 'self') : saved.store ?? (saved.picnic === undefined ? undefined : saved.picnic ? 'picnic' : 'self')
       // "me" is whoever is filling this in now: the person with my display name (added first if missing).
       let people = (saved.people ?? []).map((p) => ({ ...p, me: p.name === myName }))
       if (!people.some((p) => p.me)) people = [{ name: myName, me: true }, ...people]
@@ -56,13 +64,7 @@ export default function ProfileWizard({ householdId, myName, myEmail, isOwner, s
     set({ [key]: list.includes(value) ? list.filter((x) => x !== value) : [...list, value] } as Partial<Answers>)
   }
   const num = (v: string) => (v === '' ? undefined : Number(v))
-  // The store is household-wide: the owner's pick switches it right away, like under Huishouden.
-  const pickShop = async (v: string) => {
-    const store = v as Shop
-    set({ store, picnic: store === 'picnic' })
-    const { error: e } = await supabase.from('households').update({ store: store === 'self' ? null : store }).eq('id', householdId)
-    if (e) setError(friendly(e))
-  }
+  const pickShop = (v: string) => chooseStore(v === 'self' ? null : v as Store)
   const delivered = a.store === 'ah' || a.store === 'picnic'
   const meIdx = a.people.findIndex((p) => p.me)
   const myTastes = a.people[meIdx]?.tastes ?? (meIdx === 0 ? a.tastes : undefined) ?? {}
@@ -244,9 +246,9 @@ export default function ProfileWizard({ householdId, myName, myEmail, isOwner, s
           <h1>Boodschappen</h1>
           <div className="group"><h3>Waar doen jullie boodschappen?</h3>
             {isOwner
-              ? <Chips options={SHOPS} value={a.store ? [a.store] : []} onPick={pickShop} />
+              ? <><Chips options={SHOPS} value={a.store ? [a.store] : []} onPick={pickShop} />{linkSheet}</>
               : <p className="small muted">{a.store ? `Bij ${label(SHOPS, a.store)}.` : 'Nog niet gekozen.'} Dat kiest de eigenaar van het huishouden.</p>}
-            {delivered && <p className="small muted">De planner zet per bezorging een {label(SHOPS, a.store!)}-mandje klaar. Jij haalt weg wat je nog hebt en bestelt met één tik.{a.store === 'picnic' ? ' Koppel daarvoor je Picnic-account onder Huishouden.' : ''}</p>}
+            {delivered && <p className="small muted">De planner zet per bezorging een {label(SHOPS, a.store!)}-mandje klaar. Jij haalt weg wat je nog hebt en bestelt met één tik.</p>}
             {a.store === 'self' && <p className="small muted">Je krijgt een boodschappenlijst in het Winkelmandje.</p>}
           </div>
           <div className="group"><h3>{delivered ? 'Op welke dagen willen jullie de boodschappen laten bezorgen?' : 'Op welke dagen doen jullie boodschappen?'}</h3>
