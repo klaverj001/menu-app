@@ -33,3 +33,6 @@ engine/.app-check.lock
 engine/watch.log
 engine/watch.log.old
 engine/watch.pid
+engine/alerts.jsonl
+engine/alerts.seen.jsonl
+engine/watch.beat

@@ -32,6 +32,27 @@ function log(line: string) {
   appendFileSync(LOG, `${new Date().toLocaleString('nl-NL')}  ${line}\n`)
 }
 
+// Heads-up for Jimmy when something goes wrong: a line in engine/alerts.jsonl, which the "Hello Klaver: problems"
+// scheduled task in the Claude app reads (`cli.ts alerts`). At most once per kind of problem every 2 hours, and
+// one "fixed" line when it works again.
+const ALERTS = join(here, 'alerts.jsonl')
+const ALERT_EVERY_MS = 2 * 3600_000
+const alerted = new Map<string, number>()
+function note(kind: string, ok: boolean, text: string) {
+  appendFileSync(ALERTS, JSON.stringify({ at: new Date().toLocaleString('nl-NL'), kind, ok, text }) + '\n')
+}
+async function alert(kind: string, text: string) {
+  log(`ALERT ${kind}: ${text}`)
+  if (Date.now() - (alerted.get(kind) ?? 0) < ALERT_EVERY_MS) return
+  alerted.set(kind, Date.now())
+  note(kind, false, text)
+}
+async function recovered(kind: string, text: string) {
+  if (!alerted.delete(kind)) return
+  log(`OK again: ${kind}`)
+  note(kind, true, text)
+}
+
 function engine(cmd: string): any {
   const r = spawnSync(process.execPath, [CLI, cmd], { encoding: 'utf8', timeout: 60_000 })
   if (r.status !== 0) throw new Error(`${cmd}: exit ${r.status} ${r.signal ?? ''} ${r.error?.message ?? ''} ${(r.stderr || r.stdout || '').trim().slice(0, 300)}`)
@@ -46,11 +67,22 @@ function runClaude(todo: unknown): Promise<void> {
     let out = ''
     child.stdout.on('data', (b) => { out += b })
     child.stderr.on('data', (b) => { out += b })
-    const timer = setTimeout(() => { log('Claude took too long: stopped'); child.kill() }, RUN_LIMIT_MS)
-    child.on('error', (e) => { clearTimeout(timer); log(`Claude did not start: ${e.message}`); done() })
-    child.on('close', (code) => {
+    let late = false
+    const timer = setTimeout(() => { late = true; child.kill() }, RUN_LIMIT_MS)
+    child.on('error', async (e) => {
       clearTimeout(timer)
-      log(`Claude finished (${code}): ${out.trim().split(/\r?\n/).slice(-3).join(' | ').slice(0, 400)}`)
+      await alert('claude', `Claude could not start: ${e.message}`)
+      done()
+    })
+    child.on('close', async (code) => {
+      clearTimeout(timer)
+      const text = out.trim()
+      log(`Claude finished (${code}): ${text.split(/\r?\n/).slice(-3).join(' | ').slice(0, 400)}`)
+      if (late) await alert('claude', `Claude took longer than ${RUN_LIMIT_MS / 60_000} minutes and was stopped. See engine/watch.log.`)
+      else if (code !== 0) await alert('claude', `Claude stopped with an error (${code}): ${text.slice(-600) || 'no details'}. Expired login? See engine/watch.log.`)
+      else await recovered('claude', 'Claude runs fine again.')
+      const needs = text.match(/NEEDS JIMMY:([\s\S]*)$/)
+      if (needs) await alert(`needs-${Date.now()}`, needs[1].trim().slice(0, 1500))
       done()
     })
     child.stdin.end(prompt)
@@ -75,8 +107,18 @@ writeFileSync(PID, String(process.pid))
 const mine = () => { try { return readFileSync(PID, 'utf8').trim() === String(process.pid) } catch { return true } }
 
 log(`watcher started (pid ${process.pid})`)
+let failures = 0
 for (;;) {
   if (!mine()) { log(`watcher ${process.pid} stops: a newer one took over`); process.exit(0) }
-  try { await tick() } catch (e) { log(`error: ${(e as Error).message}`) }
+  writeFileSync(join(here, 'watch.beat'), String(Date.now()))   // heartbeat: `cli.ts alerts` reports a silent watcher
+  try {
+    await tick()
+    if (failures) { failures = 0; await recovered('check', 'The app check works again.') }
+  } catch (e) {
+    const msg = (e as Error).message
+    log(`error: ${msg}`)
+    // One failed check can be a network blip; three in a row (1.5 minutes) is worth a heads-up.
+    if (++failures === 3) await alert('check', `The app check keeps failing: ${msg.slice(0, 500)}`)
+  }
   await new Promise((r) => setTimeout(r, EVERY_MS))
 }

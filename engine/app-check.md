@@ -25,4 +25,4 @@ C. to_review (profiles to read): `ENGINE profile <hh>`. Write a tmp .md "what th
 
 D. first_menu: only the first household in the list. Follow RUNBOOK "Hello Klaver app: other households" (first-month library sizes) for the period from the day after tomorrow to the end of this month (if fewer than 10 days, to the end of next month).
 
-End with one or two lines: what you did, and anything that needs Jimmy.
+End with one or two lines: what you did. If something needs Jimmy (a step failed or was refused, data looks wrong, a household asked something you could not handle), put it LAST, on lines that start with "NEEDS JIMMY:" followed by a short English explanation; the watcher passes that on to him. Otherwise never write that phrase.

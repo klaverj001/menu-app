@@ -49,11 +49,12 @@
 //                                           empty baskets, profiles to read and first menus
 //                                           (nothing_to_do: true = stop; busy: an earlier run still holds the work)
 //   done                                    the app check is finished: release its hold on the work
+//   alerts                                  problems the watcher wrote (each shown once) + a watcher that went silent
 //   remind                                  order reminders (no AI, from 10:00, once per delivery): deliveries in 2 days
 //   files [sub/folder] [--find text]        list files under C:/Users/Jimmy/Documents/meal-planner (scheduled runs
 //                                           can't use ls/Glob/Grep without a prompt); --find: lines containing text
 
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
@@ -357,6 +358,21 @@ async function main() {
       if (!nothing && Date.now() - since < LOCK_MS) { out({ reminded, busy: true, nothing_to_do: true }); break }
       if (!nothing) writeFileSync(lock, String(Date.now()))
       out({ reminded, ...todo, nothing_to_do: nothing })
+      break
+    }
+    case 'alerts': {   // for the "Hello Klaver: problems" task: new problems from the watcher (shown once), and a silent watcher
+      const file = join(here, 'alerts.jsonl')
+      const lines = existsSync(file) ? readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)) : []
+      if (lines.length) {
+        appendFileSync(join(here, 'alerts.seen.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + '\n')
+        rmSync(file, { force: true })
+      }
+      // The watcher beats every 30 s, but not during a Claude run (up to 50 minutes): silent for 70 minutes = stopped.
+      const beat = existsSync(join(here, 'watch.beat')) ? Number(readFileSync(join(here, 'watch.beat'), 'utf8')) : 0
+      const hour = new Date().getHours()
+      const silent = hour >= 8 && hour < 23 && Date.now() - beat > 70 * 60_000
+      const problems = [...lines, ...(silent ? [{ kind: 'watcher', ok: false, text: `The watcher has been silent since ${beat ? new Date(beat).toLocaleString('nl-NL') : 'ever'}: it is not running. Start it with: Start-ScheduledTask -TaskName "Hello Klaver watcher"` }] : [])]
+      out({ problems, nothing_wrong: !problems.length })
       break
     }
     case 'done':   // the app check finished its work: the next run may take new work
