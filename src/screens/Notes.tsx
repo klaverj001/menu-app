@@ -86,7 +86,7 @@ export default function Notes({ data, me, onChange }: { data: HouseholdData; me:
                   {n.kind === 'away' && n.from_date && (
                     <b>Weg: {fmtDayMonth(n.from_date)}{n.to_date && n.to_date !== n.from_date ? ` – ${fmtDayMonth(n.to_date)}` : ''}</b>
                   )}
-                  {n.kind === 'swap' ? <span>Gewisseld: {n.body.replace(/^Swapped \w+: /, '').replace(' -> ', ' → ')}</span> : n.body && <span>{n.body}</span>}
+                  {n.kind === 'swap' ? <span>Veranderd: {n.body.replace(/^Swapped \w+: /, '').replace(' -> ', ' → ')}</span> : n.body && <span>{n.body}</span>}
                   <span className="row">
                     <span className={`pill ${n.status === 'open' ? 'order' : ''}`}>{n.status === 'open' ? 'Planner kijkt ernaar' : 'Geregeld'}</span>
                     {n.status === 'open' && mine && n.kind !== 'swap' && <button className="btn ghost small" onClick={() => withdraw(n)}>Intrekken</button>}

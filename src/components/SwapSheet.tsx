@@ -28,13 +28,13 @@ export default function SwapSheet({ target, onClose, onSwapped }: { target: Swap
     setBusy(null)
     if (!error) { onSwapped(a.title); onClose(); return }
     setError(friendly(error, {
-      already_ordered: 'De boodschappen voor deze dag zijn al besteld, dus wisselen kan niet meer.',
+      already_ordered: 'De boodschappen voor deze dag zijn al besteld, dus veranderen kan niet meer.',
       day_passed: 'Deze dag is al voorbij.',
     }))
   }
 
   return (
-    <Sheet label={`${SLOT[target.slot]} wisselen`} onClose={onClose}>
+    <Sheet label={`${SLOT[target.slot]} veranderen`} onClose={onClose}>
       <div className="body top">
         <div className="stack">
           <h2>Ander {SLOT[target.slot]} kiezen</h2>
@@ -47,7 +47,7 @@ export default function SwapSheet({ target, onClose, onSwapped }: { target: Swap
             <button key={a.slug} className="tile" disabled={!!busy} onClick={() => pick(a)}>
               <Photo path={a.photo_path} />
               <span className="t">{a.title}</span>
-              <span className="m">{busy === a.slug ? 'Even wisselen…' : [a.time_label, a.kcal && `~${a.kcal} kcal`].filter(Boolean).join(' · ')}</span>
+              <span className="m">{busy === a.slug ? 'Even veranderen…' : [a.time_label, a.kcal && `~${a.kcal} kcal`].filter(Boolean).join(' · ')}</span>
             </button>
           ))}
         </div>
