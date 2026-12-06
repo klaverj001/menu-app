@@ -112,7 +112,7 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
   if (!lines.length) {
     return (
       <>{head}
-        <div className="card empty"><p className="muted">De planner zoekt de {name}-producten voor deze bezorging. Binnen een uur staat je mandje klaar; je krijgt dan een melding.</p></div>
+        <div className="card empty"><p className="muted">De planner zoekt de {name}-producten voor deze bezorging. Meestal staat je mandje binnen een paar minuten klaar; je krijgt dan een melding.</p></div>
       </>
     )
   }

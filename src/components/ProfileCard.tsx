@@ -58,7 +58,7 @@ export default function ProfileCard({ householdId }: { householdId: string }) {
         </label>
       )}
       <div className="stack" style={{ padding: '8px 16px 16px', gap: 12 }}>
-        {waiting && <p className="small muted">De planner leest je laatste wijzigingen binnen een uur.</p>}
+        {waiting && <p className="small muted">De planner leest je laatste wijzigingen, meestal binnen een paar minuten.</p>}
         {open.length > 0 && (
           <div className="ask">
             <h3>De planner vraagt</h3>
@@ -70,7 +70,7 @@ export default function ProfileCard({ householdId }: { householdId: string }) {
             <button className="btn" disabled={!Object.values(answers).some((v) => v.trim())} onClick={sendAnswers}>Antwoorden versturen</button>
           </div>
         )}
-        {saved && <p className="ok">Dank je! De planner leest het binnen een uur.</p>}
+        {saved && <p className="ok">Dank je! De planner leest het meestal binnen een paar minuten.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {row.profile_md && (
           <details>

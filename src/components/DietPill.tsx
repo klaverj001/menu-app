@@ -32,7 +32,7 @@ export default function DietPill({ householdId, onToast }: { householdId: string
           <div className="body top stack" style={{ gap: 12 }}>
           <h2>Dieetmodus</h2>
           <p>Meer eiwit en groente, minder koolhydraten en wat lichtere porties.</p>
-          <p className="small muted">De planner past de volgende boodschappen aan, binnen een uur.</p>
+          <p className="small muted">De planner past de volgende boodschappen aan, meestal binnen een paar minuten.</p>
           {answers?.diet_mode
             ? <button className="btn ghost" onClick={() => set(false)}>Dieetmodus uitzetten</button>
             : <button className="btn" onClick={() => set(true)}>Dieetmodus aanzetten</button>}

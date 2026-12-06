@@ -275,7 +275,7 @@ export default function ProfileWizard({ householdId, myName, myEmail, isOwner, s
             <Line k="Boodschappen" v={[a.store ? label(SHOPS, a.store) : '', labels(DAYS, a.delivery_days).join(' + '),
               a.delivery_window && label(WINDOWS, a.delivery_window).toLowerCase(), a.budget_week ? `€ ${a.budget_week} per week` : ''].filter(Boolean).join(', ')} onEdit={() => go(6)} />
           </div>
-          <p className="small muted">De planner leest dit binnen een uur. Onder <b>Huishouden</b> zie je wat hij ervan begreep.</p>
+          <p className="small muted">De planner leest dit meestal binnen een paar minuten. Onder <b>Huishouden</b> zie je wat hij ervan begreep.</p>
         </section>
       )}
 
@@ -322,7 +322,7 @@ function Done({ invited, onClose }: { invited: Invited[]; onClose: () => void })
         <div className="stack" style={{ maxWidth: 380, gap: 16, justifyItems: 'center' }}>
           <img className="logo" src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
           <h1>Opgeslagen! 🍀</h1>
-          <p className="muted">De planner leest jullie profiel binnen een uur. Onder <b>Huishouden</b> zie je wat hij ervan begreep.</p>
+          <p className="muted">De planner leest jullie profiel meestal binnen een paar minuten. Onder <b>Huishouden</b> zie je wat hij ervan begreep.</p>
           {invited.length > 0 && (
             <div className="card" style={{ textAlign: 'left', width: '100%' }}>
               <h3>Stuur ze de link, dan kunnen ze meteen inloggen:</h3>
