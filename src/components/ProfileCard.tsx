@@ -24,6 +24,15 @@ export default function ProfileCard({ householdId }: { householdId: string }) {
   const waiting = !!a.completed_at && (!row.reviewed_at || row.updated_at > row.reviewed_at)
   const open = (row.questions ?? []).map((q, i) => ({ ...q, i })).filter((q) => !q.a)
 
+  async function setDietMode(on: boolean) {
+    setError(null)
+    const now = new Date().toISOString()
+    const next = { ...row!.answers, diet_mode: on }
+    const { error } = await supabase.from('profiles').update({ answers: next, updated_at: now }).eq('household_id', householdId)
+    if (error) { setError(friendly(error)); return }
+    setRow({ ...row!, answers: next, updated_at: now })
+  }
+
   async function sendAnswers() {
     setError(null)
     const questions = row!.questions.map((q, i) => (answers[i]?.trim() ? { ...q, a: answers[i].trim() } : q))
@@ -42,6 +51,12 @@ export default function ProfileCard({ householdId }: { householdId: string }) {
         </span>
         <span className="chev"><ChevronIcon /></span>
       </a>
+      {filled && (
+        <label className="list-row" style={{ cursor: 'pointer' }}>
+          <span className="grow">Dieetmodus<br /><span className="small muted">Meer eiwit, minder koolhydraten, lichtere porties</span></span>
+          <input type="checkbox" className="switch" role="switch" checked={a.diet_mode ?? false} onChange={(e) => setDietMode(e.target.checked)} />
+        </label>
+      )}
       <div className="stack" style={{ padding: '8px 16px 16px', gap: 12 }}>
         {waiting && <p className="small muted">De planner leest je laatste wijzigingen binnen een uur.</p>}
         {open.length > 0 && (

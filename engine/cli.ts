@@ -25,7 +25,7 @@
 //                                           (replaces an existing plan of that household with the same starts_on)
 //   recipes <hh>                            the recipe library: slug, title, meals, has photo
 //   recipe <hh> <slug>                      one recipe in full
-//   import-recipes <hh> <file.json>         add/update recipes {slug:{title, ..., meals:["dinner"]}} (swap options)
+//   import-recipes <hh> <file.json>         add/update recipes {slug:{title, ..., meals:["dinner"]}} (swap options; base = kind: kwark, ei, kip, vega…)
 //   upload-photo <hh|shared> <slug> <file>  photo into storage; sets photo_path on matching recipes
 //   push <hh> <title> <body> [--tag t] [--url "#/shopping"] [--urgent]
 //                                           web push to every phone of the household (dead subscriptions removed)
@@ -200,7 +200,7 @@ async function main() {
       out(await must(db.from('recipes').select('*').eq('household_id', args[0]).eq('slug', args[1]).single()))
       break
     case 'import-recipes': {   // {<slug>: {title, time_label, serves, ingredients, steps, kcal, protein_g, meals}}
-      const keep = ['title', 'time_label', 'serves', 'ingredients', 'steps', 'kcal', 'protein_g', 'meals']
+      const keep = ['title', 'time_label', 'serves', 'ingredients', 'steps', 'kcal', 'protein_g', 'meals', 'base']
       const rows = Object.entries(readJson(args[1]) as Record<string, Record<string, unknown>>).map(([slug, r]) =>
         ({ slug, household_id: args[0], ...Object.fromEntries(keep.filter((k) => k in r).map((k) => [k, r[k]])) }))
       await must(db.from('recipes').upsert(rows, { onConflict: 'household_id,slug' }).select('slug'))

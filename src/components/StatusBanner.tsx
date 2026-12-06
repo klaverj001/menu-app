@@ -3,16 +3,19 @@ import { euros, fmtDateTime } from '../lib/dates'
 
 const PICNIC_URL = 'https://picnic.app/nl/'
 
+// Only things you need to act on get a banner; everything else stays quiet.
+const ACT = ['needs_order', 'problem', 'fill_blocked']
+
 /** What needs doing now (from the planner), shown on top of the menu. */
 export default function StatusBanner({ data }: { data: HouseholdData }) {
   const s = data.status
-  if (!s || !s.headline) return null
+  if (!s || !s.headline || !ACT.includes(s.state)) return null
   const delivery = data.deliveries.find((d) => d.id === s.delivery_id)
   const order = s.state === 'needs_order'
   return (
     <section className={`banner ${s.state}`}>
       <div className="headline">{s.headline}</div>
-      {s.detail && <p>{s.detail}</p>}
+      {s.detail && <p className="clamp2">{s.detail}</p>}
       {delivery && order && (
         <p>
           {[delivery.item_count && `${delivery.item_count} producten`, delivery.total_cents && euros(delivery.total_cents),

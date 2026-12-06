@@ -5,6 +5,7 @@ import { fmtLong, fmtRelative, fmtWd, parseISO, todayISO } from '../lib/dates'
 import { supabase } from '../lib/supabase'
 import { friendly } from '../lib/errors'
 import StatusBanner from '../components/StatusBanner'
+import DietPill from '../components/DietPill'
 import RecipeSheet from '../components/RecipeSheet'
 import InstallHint from '../components/InstallHint'
 import SwapSheet, { type SwapTarget } from '../components/SwapSheet'
@@ -53,7 +54,9 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
   const plan = data.plans.find((p) => p.starts_on <= today && p.ends_on >= today) ?? data.plans[0]
   const recipe = (m: Meal | null) => (m?.recipe ? data.recipes.get(m.recipe) : undefined)
 
-  const cardProps = { today, recipe, onOpen: setOpen, onSwap: setSwap }
+  // Swapping only while that day's groceries can still change: not once they are ordered.
+  const ordered = (day: string) => data.deliveries.some((x) => x.status === 'ordered' && x.covers_from && x.covers_to && x.covers_from <= day && x.covers_to >= day)
+  const cardProps = { today, recipe, ordered, onOpen: setOpen, onSwap: setSwap }
   const upcoming = data.days.filter((d) => d.day >= today)
   return (
     <>
@@ -71,7 +74,10 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
       )}
       <header className="topbar">
         <h1>Menu</h1>
-        {plan && <span className="pill neutral">{plan.period_label}</span>}
+        <span className="row" style={{ gap: 8 }}>
+          <DietPill householdId={data.household.id} onToast={(text) => setToast({ text })} />
+          {plan && <span className="pill neutral">{plan.period_label}</span>}
+        </span>
       </header>
       <StatusBanner data={data} />
       <InstallHint />
@@ -141,13 +147,14 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
 }
 
 type CardProps = { d: PlanDay; slot: Slot; half?: boolean; today: string; recipe: (m: Meal | null) => Recipe | undefined
+  ordered: (day: string) => boolean
   onOpen: (m: Meal) => void; onSwap: (t: SwapTarget) => void }
 
-function MealCard({ d, slot, half, today, recipe, onOpen, onSwap }: CardProps) {
+function MealCard({ d, slot, half, today, recipe, ordered, onOpen, onSwap }: CardProps) {
   const meal = d[slot]
   if (!meal) return null
   const r = recipe(meal)
-  const canSwap = d.day >= today && !meal.again
+  const canSwap = d.day >= today && !meal.again && !ordered(d.day)
   return (
     <article className={`dish ${half ? 'half' : ''}`}>
       <button className="open" onClick={() => onOpen(meal)} aria-label={`${KIND[slot]}: ${meal.title}`}>

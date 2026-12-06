@@ -39,6 +39,7 @@ export type Answers = {
   breakfast?: string
   lunch?: string
   extra?: string
+  diet_mode?: boolean                 // weight-loss mode: more protein, fewer carbs, lighter portions
   completed_at?: string
 }
 
