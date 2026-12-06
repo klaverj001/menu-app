@@ -7,6 +7,8 @@
 //   households                              approved households + profile age, open notes, Picnic link
 //   pending                                 households waiting for approval (Claude does nothing for them)
 //   approve <hh> [note]                     let Claude plan for a household (Jimmy decides who)
+//   allow-email <email> [note]              let this email create an account (sign-up is invite-only)
+//   allowed                                 emails that may sign up
 //   profile <hh>                            answers + profile_md
 //   profile-md <hh> <file.md>               store the planner's working profile
 //   notes <hh>                              open notes
@@ -92,6 +94,13 @@ async function main() {
     case 'approve':
       await must(db.from('planner_access').upsert({ household_id: args[0], note: args.slice(1).join(' ') || null }).select('household_id'))
       out({ ok: true })
+      break
+    case 'allow-email':
+      await must(db.from('signup_allowlist').upsert({ email: args[0].trim().toLowerCase(), note: args.slice(1).join(' ') || null }).select('email'))
+      out({ ok: true })
+      break
+    case 'allowed':
+      out(await must(db.from('signup_allowlist').select('*').order('added_at')))
       break
     case 'profile':
       out(await must(db.from('profiles').select('*').eq('household_id', args[0]).single()))

@@ -29,7 +29,9 @@ export default function Login() {
         : 'Email or password is not right.')
     } else if (mode === 'signup') {
       const { data, error } = await supabase.auth.signUp({ email: addr, password, options: { emailRedirectTo: redirectTo } })
-      if (error) setError(error.message)
+      if (error) setError(/database error|not_allowed/i.test(error.message)
+        ? 'This email is not invited yet. Ask Jimmy to add it, then try again.'
+        : error.message)
       else if (!data.session) setInfo(`We sent a confirmation link to ${addr}. Open it (any browser is fine), then come back here and log in.`)
     } else {
       const { error } = await supabase.auth.resetPasswordForEmail(addr, { redirectTo })
@@ -60,7 +62,7 @@ export default function Login() {
           {info && <p className="ok">{info}</p>}
           <div className="stack" style={{ gap: 4 }}>
             {mode !== 'login' && <button className="btn ghost" onClick={() => switchTo('login')}>I have an account: log in</button>}
-            {mode !== 'signup' && <button className="btn ghost" onClick={() => switchTo('signup')}>New here? Create an account</button>}
+            {mode !== 'signup' && <button className="btn ghost" onClick={() => switchTo('signup')}>Invited? Create your account</button>}
             {mode === 'login' && <button className="btn ghost small" onClick={() => switchTo('forgot')}>Forgot password</button>}
           </div>
           <InstallHint />
