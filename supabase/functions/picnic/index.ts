@@ -26,7 +26,13 @@ async function picnicFetch(method: 'GET' | 'POST', path: string, token: string |
   const res = await fetch(PICNIC + path, { method, headers, body: data ? JSON.stringify(data) : undefined })
   const text = await res.text()
   let body: any = null
-  if (text) { try { body = JSON.parse(text) } catch { throw new Fail('picnic_busy', 503) } }   // Picnic's HTML 403 page: it is throttling us
+  if (text) {
+    try { body = JSON.parse(text) } catch {
+      // Picnic's HTML 403 page: it is throttling this account for a while. Log enough to tell why.
+      console.warn('picnic non-json', method, path.split('?')[0], res.status, text.slice(0, 200).replace(/\s+/g, ' '))
+      throw new Fail('picnic_busy', 503)
+    }
+  }
   return { res, body, token: res.headers.get('x-picnic-auth') }
 }
 

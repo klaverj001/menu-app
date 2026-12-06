@@ -3,7 +3,7 @@ import type { HouseholdData } from '../lib/data'
 import type { Delivery } from '../lib/types'
 import { euros, fmtDateTime, fmtShort, todayISO } from '../lib/dates'
 import { friendly } from '../lib/errors'
-import { PICNIC_APP, PICNIC_ERRORS, picnic, type Basket, type Line, type Product } from '../lib/picnic'
+import { PICNIC_APP, PICNIC_ERRORS, cachedBasket, picnic, saveBasket, type Basket, type Line, type Product } from '../lib/picnic'
 import { CloseIcon, PlusIcon } from '../components/Icons'
 import { Toast, type ToastMsg } from '../components/ui'
 
@@ -33,16 +33,41 @@ export default function Shopping({ data }: { data: HouseholdData }) {
 }
 
 function PicnicBasket({ householdId, delivery }: { householdId: string; delivery?: Delivery }) {
-  const [basket, setBasket] = useState<Basket | null>(null)
+  const cached = cachedBasket(householdId)
+  const [basket, setBasketState] = useState<Basket | null>(cached?.basket ?? null)
+  const [seenAt, setSeenAt] = useState<number | null>(cached?.at ?? null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [toast, setToast] = useState<ToastMsg | null>(null)
   const clearToast = useCallback(() => setToast(null), [])
+  const setBasket = useCallback((b: Basket) => { setBasketState(b); setSeenAt(Date.now()); saveBasket(householdId, b) }, [householdId])
 
   const load = useCallback(() => {
     picnic.basket(householdId).then((b) => { setBasket(b); setError(null) }).catch((e) => setError(friendly(e, PICNIC_ERRORS)))
-  }, [householdId])
-  useEffect(() => { load() }, [load])
+  }, [householdId, setBasket])
+  // Ask Picnic at most every 2 minutes; otherwise the saved basket is fresh enough.
+  useEffect(() => { if (!cached || Date.now() - cached.at > 2 * 60_000) load() }, [load])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Taps on − and + are gathered for a moment and sent as one change per product.
+  const pending = useRef(new Map<string, number>())
+  const timer = useRef<number | undefined>(undefined)
+  function bump(l: Line, delta: number) {
+    if (!basket) return
+    const lines = basket.lines.map((x) => (x.id === l.id ? { ...x, count: x.count + delta } : x)).filter((x) => x.count > 0)
+    setBasketState({ ...basket, lines, total_count: basket.total_count + delta })
+    pending.current.set(l.id, (pending.current.get(l.id) ?? 0) + delta)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(flush, 900)
+  }
+  async function flush() {
+    const changes = [...pending.current.entries()].filter(([, d]) => d !== 0)
+    pending.current.clear()
+    let last: Basket | null = null
+    try {
+      for (const [id, d] of changes) last = d > 0 ? await picnic.add(householdId, id, d) : await picnic.remove(householdId, id, -d)
+      if (last) setBasket(last)
+    } catch (e) { setToast({ text: friendly(e, PICNIC_ERRORS) }); load() }
+  }
 
   async function change(p: Product, delta: number) {
     setBusy(p.id)
@@ -59,6 +84,7 @@ function PicnicBasket({ householdId, delivery }: { householdId: string; delivery
   async function add(p: Product) {
     if (await change(p, 1)) setToast({ text: `${p.name} toegevoegd` })
   }
+  const stale = error && basket && seenAt
 
   return (
     <>
@@ -66,7 +92,7 @@ function PicnicBasket({ householdId, delivery }: { householdId: string; delivery
       {delivery && delivery.cutoff_at && (
         <p className="basket-due">Voor de bezorging van {fmtShort(delivery.delivers_on)} · bestel vóór {fmtDateTime(delivery.cutoff_at)}{delivery.slot_hint ? ` · kies ${delivery.slot_hint}` : ''}</p>
       )}
-      {error && <div className="card"><p className="error" role="alert">{error}</p><button className="btn ghost small" onClick={load}>Opnieuw proberen</button></div>}
+      {error && <div className="card"><p className="error" role="alert">{error}</p>{stale && <p className="small muted">Je ziet het mandje van {new Date(seenAt!).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}.</p>}</div>}
       {!basket && !error && <div className="card"><p className="muted">Mandje ophalen bij Picnic…</p></div>}
       {basket && basket.lines.length === 0 && <div className="card empty"><p className="muted">Je Picnic-mandje is leeg. De planner vult het voor de volgende bezorging.</p></div>}
       {basket && basket.lines.length > 0 && (
@@ -81,9 +107,9 @@ function PicnicBasket({ householdId, delivery }: { householdId: string; delivery
                 </span>
                 <span className="stepper">
                   <button aria-label={l.count > 1 ? `Eén ${l.name} minder` : `${l.name} verwijderen`} disabled={!!busy}
-                    onClick={() => (l.count > 1 ? change(l, -1) : removeLine(l))}>{l.count > 1 ? '−' : <CloseIcon />}</button>
+                    onClick={() => (l.count > 1 ? bump(l, -1) : removeLine(l))}>{l.count > 1 ? '−' : <CloseIcon />}</button>
                   <span className="n">{l.count}</span>
-                  <button aria-label={`Eén ${l.name} meer`} disabled={!!busy} onClick={() => change(l, 1)}>+</button>
+                  <button aria-label={`Eén ${l.name} meer`} disabled={!!busy} onClick={() => bump(l, 1)}>+</button>
                 </span>
               </div>
             ))}
