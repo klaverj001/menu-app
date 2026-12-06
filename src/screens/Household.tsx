@@ -6,6 +6,7 @@ import { friendly } from '../lib/errors'
 import { disablePush, enablePush, pushState, type PushState } from '../lib/push'
 import ProfileCard from '../components/ProfileCard'
 import PicnicLink from '../components/PicnicLink'
+import Admin from '../components/Admin'
 import { picnic } from '../lib/picnic'
 import { setStore } from '../lib/shop'
 import { PlusIcon } from '../components/Icons'
@@ -23,6 +24,7 @@ export default function HouseholdScreen({ data, me, onChange }: { data: Househol
       <ProfileCard householdId={data.household.id} />
       <Notifications householdId={data.household.id} />
       <Groceries data={data} isOwner={me.role === 'owner'} onChange={onChange} toast={setToast} />
+      <Admin toast={setToast} />
       <section className="card flush">
         <button className="btn danger-text block" onClick={() => supabase.auth.signOut()}>Uitloggen</button>
       </section>
