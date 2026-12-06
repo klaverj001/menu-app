@@ -256,7 +256,7 @@ function AhFirstTime({ onDone }: { onDone: () => void }) {
           <a className="btn ghost small" href={AH_LOGIN} target="_blank" rel="noopener">Inloggen bij AH</a></div></li>
         <li><div><b>De AH-app hoeft niet.</b> Bestellen kan ook op de website.
           <a className="btn ghost small" href={AH_APP} target="_blank" rel="noopener">AH-app downloaden</a></div></li>
-        <li><div><b>Tik op verder.</b> Je mandje opent bij AH. Kies daar een bezorgmoment en bestel.</div></li>
+        <li><div><b>Tik op verder.</b> Je mandje opent bij AH. Vraagt AH naar cookies? Kies weigeren, dan zie je je mandje. Kies daar een bezorgmoment en bestel.</div></li>
       </ol>
       <button className="btn order block" onClick={onDone}>Ik ben ingelogd, verder naar AH</button>
     </div>
