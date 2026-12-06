@@ -133,8 +133,8 @@ export default function App() {
           <div className="stack" style={{ maxWidth: 380, gap: 16, justifyItems: 'center' }}>
             <img className="logo" src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
             <h1>Welkom {me.display_name}!</h1>
-            <p className="muted">{owner ? `${owner.display_name} heeft je toegevoegd aan ${data.household.name}.` : `Je hoort nu bij ${data.household.name}.`} Vertel de planner wat jij lekker vindt, dan houdt hij er rekening mee.</p>
-            <a className="btn block" href="#/profile?step=4" onClick={seen}>Kies wat je lekker vindt</a>
+            <p className="muted">{owner ? `${owner.display_name} heeft je toegevoegd aan ${data.household.name}.` : `Je hoort nu bij ${data.household.name}.`} Vul je eigen deel van het profiel in: je doel, wat je niet eet en wat je lekker vindt. De planner maakt er één menu van voor jullie allemaal.</p>
+            <a className="btn block" href="#/profile" onClick={seen}>Vul je deel in</a>
             <a className="btn ghost" href="#/menu" onClick={() => { seen(); setRoute('menu') }}>Later</a>
           </div>
         </div>
@@ -143,8 +143,8 @@ export default function App() {
   }
 
   if (route === 'profile') {
-    return <ProfileWizard householdId={data.household.id} myName={me.display_name} myEmail={session.user.email ?? ''}
-      isOwner={me.role === 'owner'} startStep={Number(hashParam('step') ?? 0) || 0}
+    return <ProfileWizard householdId={data.household.id} userId={userId!} myName={me.display_name}
+      isOwner={me.role === 'owner'} startStep={hashParam('step')}
       onClose={() => { location.hash = '#/household'; reload() }} />
   }
   return (

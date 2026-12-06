@@ -189,6 +189,27 @@ async function checkData() {
   return problems
 }
 
+type Progress = { household_done: boolean; ready: boolean; changed_at: string | null
+  people: { name: string; user_id: string | null; role: string; done: boolean; invited: boolean }[] }
+async function progressOf(hh: string): Promise<Progress> {
+  return await must(db.rpc('profile_progress_of', { h: hh }))
+}
+
+/** Profiles the planner should (re)read. The first read waits until the profile is ready (household part and every
+ *  member's own part done, nobody invited still to join, or the owner chose "maak het menu nu"); after that, every
+ *  part someone finishes is read as it comes. */
+async function toReview(ok: string[]) {
+  const rows = await must(db.from('profiles').select('household_id, reviewed_at, questions').in('household_id', ok))
+  const out = []
+  for (const r of rows) {
+    const p = await progressOf(r.household_id)
+    if (!p.household_done || !p.changed_at) continue
+    if (r.reviewed_at ? Date.parse(p.changed_at) > Date.parse(r.reviewed_at) : p.ready)
+      out.push({ ...r, waiting_for: p.people.filter((x) => !x.done).map((x) => x.name) })
+  }
+  return out
+}
+
 /** Deliveries whose order window passed without an order (online households only). With days left to buy for, the
  *  order moves to the first date that can still be ordered (`move_to`) and covers only the days from there: the
  *  planner makes that list (app check part B0). With less than two days left, the delivery is skipped here, without AI. */
@@ -304,16 +325,19 @@ async function main() {
     case 'profile': {   // answers.store is always the household's current store (households.store; 'self' = no store)
       const p = await must(db.from('profiles').select('*').eq('household_id', args[0]).single())
       const h = await must(db.from('households').select('store, picnic_linked').eq('id', args[0]).single())
-      out({ ...p, store: h.store ?? 'self', picnic_linked: h.picnic_linked, answers: p.answers && { ...p.answers, store: h.store ?? 'self', picnic: h.store === 'picnic' } })
+      // Everyone's own part (goal, what they don't eat, breakfast/lunch, taste picks): members[].answers. answers.people
+      // are the people without an account of their own, answered by the owner.
+      const progress = await progressOf(args[0])
+      const mine = await must(db.from('person_answers').select('user_id, answers, completed_at').eq('household_id', args[0]))
+      const members = progress.people.map((m) => ({ name: m.name, role: m.role, invited: m.invited || undefined, done: m.done,
+        answers: mine.find((x) => x.user_id === m.user_id)?.answers ?? {} }))
+      out({ ...p, store: h.store ?? 'self', picnic_linked: h.picnic_linked, ready: progress.ready, members,
+        answers: p.answers && { ...p.answers, store: h.store ?? 'self', picnic: h.store === 'picnic' } })
       break
     }
-    case 'to-review': {
-      const ok = new Set((await must(db.from('planner_access').select('household_id'))).map((r) => r.household_id))
-      const rows = await must(db.from('profiles').select('household_id, updated_at, reviewed_at, answers, questions'))
-      out(rows.filter((r) => ok.has(r.household_id) && (r.answers as { completed_at?: string })?.completed_at
-        && (!r.reviewed_at || r.updated_at > r.reviewed_at)))
+    case 'to-review':
+      out(await toReview(await approved()))
       break
-    }
     case 'profile-review': {
       const cur = await must(db.from('profiles').select('questions').eq('household_id', args[0]).single())
       const answered = ((cur.questions ?? []) as { q: string; a?: string }[]).filter((q) => q.a)
@@ -437,15 +461,16 @@ async function main() {
       const hs = await must(db.from('households').select('id, name').in('id', ok))
       const name = (id: string) => hs.find((h) => h.id === id)?.name ?? id
       const notes = await must(db.from('notes').select('household_id').eq('status', 'open').in('household_id', ok))
-      const profiles = await must(db.from('profiles').select('household_id, updated_at, reviewed_at, answers').in('household_id', ok))
+      const profiles = await must(db.from('profiles').select('household_id, reviewed_at').in('household_id', ok))
       const plans = await must(db.from('plans').select('household_id').neq('status', 'archived').in('household_id', ok))
-      const done = (p: { answers: unknown }) => !!(p.answers as { completed_at?: string })?.completed_at
+      const review = await toReview(ok)
       const todo = {
         notes: [...new Set(notes.map((n) => n.household_id))].map((id) => ({ id, name: name(id), open: notes.filter((n) => n.household_id === id).length })),
         to_fill: (await toFill()).map((d) => ({ delivery_id: d.id, household_id: d.household_id, name: name(d.household_id), delivers_on: d.delivers_on, empty: d.empty })),
-        to_review: profiles.filter((p) => done(p) && (!p.reviewed_at || p.updated_at > p.reviewed_at)).map((p) => ({ id: p.household_id, name: name(p.household_id) })),
+        to_review: review.map((r) => ({ id: r.household_id, name: name(r.household_id) })),
         missed: await missedOrders(),
-        first_menu: profiles.filter((p) => done(p) && p.reviewed_at && !plans.some((x) => x.household_id === p.household_id))
+        first_menu: profiles.filter((p) => p.reviewed_at && !review.some((r) => r.household_id === p.household_id)
+          && !plans.some((x) => x.household_id === p.household_id))
           .map((p) => ({ id: p.household_id, name: name(p.household_id) })),
       }
       const reminded = await remindDue()

@@ -1,14 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import { friendly } from '../lib/errors'
-import { summary, type Answers, type PlannerQuestion } from '../lib/profile'
-import { ChevronIcon } from './Icons'
+import { summary, type Answers, type PlannerQuestion, type Progress } from '../lib/profile'
+import { CheckIcon, ChevronIcon } from './Icons'
 
 type Row = { answers: Answers; profile_md: string; updated_at: string; reviewed_at: string | null; questions: PlannerQuestion[] }
 
 /** Household tab: the profile at a glance, the planner's questions, and what it understood. */
-export default function ProfileCard({ householdId }: { householdId: string }) {
+export default function ProfileCard({ householdId, userId, isOwner }: { householdId: string; userId: string; isOwner: boolean }) {
   const [row, setRow] = useState<Row | null>(null)
+  const [progress, setProgress] = useState<Progress | null>(null)
   const [answers, setAnswers] = useState<Record<number, string>>({})
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -16,12 +17,17 @@ export default function ProfileCard({ householdId }: { householdId: string }) {
   useEffect(() => {
     supabase.from('profiles').select('answers, profile_md, updated_at, reviewed_at, questions').eq('household_id', householdId).maybeSingle()
       .then(({ data }) => { if (data) setRow(data as Row) })
+    supabase.rpc('profile_progress', { p_household: householdId }).then(({ data }) => setProgress(data as Progress | null))
   }, [householdId])
 
-  if (!row) return null
+  if (!row || !progress) return null
   const a = row.answers ?? ({ people: [] } as Answers)
-  const filled = (a.people?.length ?? 0) > 0
-  const waiting = !!a.completed_at && (!row.reviewed_at || row.updated_at > row.reviewed_at)
+  const myDone = progress.people.some((p) => p.user_id === userId && p.done)
+  const filled = myDone || (isOwner && progress.household_done)
+  const waitingFor = progress.people.filter((p) => !p.done)
+  const waiting = progress.ready && (!row.reviewed_at || row.updated_at > row.reviewed_at)
+  // Everyone does their own part; the first menu waits for all of them, unless the owner goes ahead.
+  const showWho = progress.people.length > 1 || waitingFor.length > 0
   const open = (row.questions ?? []).map((q, i) => ({ ...q, i })).filter((q) => !q.a)
 
   async function setDietMode(on: boolean) {
@@ -31,6 +37,15 @@ export default function ProfileCard({ householdId }: { householdId: string }) {
     const { error } = await supabase.from('profiles').update({ answers: next, updated_at: now }).eq('household_id', householdId)
     if (error) { setError(friendly(error)); return }
     setRow({ ...row!, answers: next, updated_at: now })
+  }
+
+  async function startNow() {
+    setError(null)
+    const now = new Date().toISOString()
+    const next = { ...row!.answers, start_now: now }
+    const { error } = await supabase.from('profiles').update({ answers: next, updated_at: now }).eq('household_id', householdId)
+    if (error) { setError(friendly(error)); return }
+    setRow({ ...row!, answers: next, updated_at: now }); setProgress({ ...progress!, start_now: true, ready: true })
   }
 
   async function sendAnswers() {
@@ -47,7 +62,8 @@ export default function ProfileCard({ householdId }: { householdId: string }) {
       <div className="list-head"><h3>Ons profiel</h3></div>
       <a className="list-row" href="#/profile">
         <span className="grow">
-          {filled ? <>Profiel aanpassen<br /><span className="small muted">{summary(a)}</span></> : <>Profiel invullen<br /><span className="small muted">Duurt 2 minuten, daarna komt jullie eerste menu.</span></>}
+          {filled ? <>{isOwner ? 'Profiel aanpassen' : 'Mijn deel aanpassen'}<br /><span className="small muted">{summary(a)}</span></>
+            : <>{isOwner ? 'Profiel invullen' : 'Vul je eigen deel in'}<br /><span className="small muted">Duurt een paar minuten: je doel, wat je niet eet en wat je lekker vindt.</span></>}
         </span>
         <span className="chev"><ChevronIcon /></span>
       </a>
@@ -57,7 +73,20 @@ export default function ProfileCard({ householdId }: { householdId: string }) {
           <input type="checkbox" className="switch" role="switch" checked={a.diet_mode ?? false} onChange={(e) => setDietMode(e.target.checked)} />
         </label>
       )}
+      {showWho && progress.people.map((p) => (
+        <div key={p.name + (p.user_id ?? '')} className="list-row">
+          <span className="grow">{p.name}{p.user_id === userId ? ' (jij)' : ''}<br />
+            <span className="small muted">{p.done ? 'Eigen deel ingevuld' : p.invited ? 'Uitgenodigd, nog niet ingelogd' : 'Nog niet ingevuld'}</span></span>
+          {p.done && <CheckIcon />}
+        </div>
+      ))}
       <div className="stack" style={{ padding: '8px 16px 16px', gap: 12 }}>
+        {!row.reviewed_at && progress.household_done && !progress.ready && (
+          <p className="small muted">Het eerste menu komt zodra {waitingFor.map((p) => p.name).join(' en ')} {waitingFor.length > 1 ? 'hun' : 'het'} eigen deel {waitingFor.length > 1 ? 'hebben' : 'heeft'} ingevuld.</p>
+        )}
+        {isOwner && !row.reviewed_at && progress.household_done && !progress.ready && (
+          <button className="btn secondary" onClick={startNow}>Niet wachten, maak het menu nu</button>
+        )}
         {waiting && <p className="small muted">De planner leest je laatste wijzigingen, meestal binnen een paar minuten.</p>}
         {open.length > 0 && (
           <div className="ask">

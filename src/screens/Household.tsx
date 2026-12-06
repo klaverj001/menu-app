@@ -20,7 +20,7 @@ export default function HouseholdScreen({ data, me, onChange }: { data: Househol
     <>
       <header className="topbar"><h1>Huishouden</h1><span className="sub">{data.household.name}</span></header>
       <People data={data} me={me} onChange={onChange} toast={setToast} />
-      <ProfileCard householdId={data.household.id} />
+      <ProfileCard householdId={data.household.id} userId={me.user_id} isOwner={me.role === 'owner'} />
       <Notifications householdId={data.household.id} />
       <Groceries data={data} isOwner={me.role === 'owner'} onChange={onChange} toast={setToast} />
       <Admin toast={setToast} />

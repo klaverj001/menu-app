@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 import { friendly } from '../lib/errors'
 import {
   ACTIVITY, APPLIANCES, AVOID, BREAKFAST, COOK_MINUTES, CUTTING, DAYS, DIET, DINNER, GOALS, LUNCH, SHOPS, WINDOWS,
-  label, labels, type Answers, type Option, type Person, type Shop, type Taste,
+  label, labels, type Answers, type Option, type Person, type PersonAnswers, type Progress, type Shop, type Taste,
 } from '../lib/profile'
 import { shareInvite, initials } from '../screens/Household'
 import { BackIcon, CheckIcon, HeartIcon, PlusIcon, XIcon } from './Icons'
@@ -11,76 +11,84 @@ import { Field, Photo } from './ui'
 import { useStoreChoice } from './useStoreChoice'
 import type { Store } from '../lib/shop'
 
-type Props = { householdId: string; myName: string; myEmail: string; isOwner: boolean; startStep?: number; onClose: () => void }
+type Props = { householdId: string; userId: string; myName: string; isOwner: boolean; startStep?: string | null; onClose: () => void }
 type TastePhoto = { slug: string; title: string; photo_path: string; meals: string[] | null; base: string | null }
 type Invited = { name: string; email: string }
+type Step = 'who' | 'me' | 'cook' | 'meals' | 'taste' | 'avoid' | 'shop' | 'done'
 
-const STEPS = ['Wie eet mee', 'Doelen', 'Koken', 'Maaltijden', 'Smaak', 'Vermijden', 'Boodschappen', 'Klaar']
-const TASTE = 4   // the taste picker step
+// Everyone answers their own part on their own phone; the owner also does the household part (who else eats along,
+// cooking, dinner, groceries). The planner merges it all into one menu.
+const OWNER_STEPS: Step[] = ['who', 'me', 'cook', 'meals', 'taste', 'avoid', 'shop', 'done']
+const MEMBER_STEPS: Step[] = ['me', 'meals', 'taste', 'avoid', 'done']
 const PAGE = 24
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
-/** Step-by-step profile setup. Saves as you go; the planner on Jimmy's PC reads it when you finish. */
-export default function ProfileWizard({ householdId, myName, myEmail, isOwner, startStep = 0, onClose }: Props) {
-  const [a, setA] = useState<Answers | null>(null)
-  const [step, setStep] = useState(startStep)
+/** Step-by-step profile. Saves as you go: your own part only ever as yourself (save_my_answers), the household part
+ *  only by the owner, so two phones never overwrite each other. The planner reads it when everyone is done. */
+export default function ProfileWizard({ householdId, userId, myName, isOwner, startStep, onClose }: Props) {
+  const steps = isOwner ? OWNER_STEPS : MEMBER_STEPS
+  const [h, setH] = useState<Answers | null>(null)
+  const [mine, setMine] = useState<PersonAnswers | null>(null)
+  const [progress, setProgress] = useState<Progress | null>(null)
+  const [at, setAt] = useState(Math.max(0, steps.indexOf(startStep as Step)))
   const [photos, setPhotos] = useState<TastePhoto[] | null>(null)
   const [shown, setShown] = useState(PAGE)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [done, setDone] = useState<Invited[] | null>(null)
+  const [done, setDone] = useState<{ invited: Invited[]; waiting: string[] } | null>(null)
   const [linked, setLinked] = useState(false)
   // The store is household-wide: the owner's pick switches it right away, like under Huishouden (Picnic: link first).
-  const { choose: chooseStore, linkSheet } = useStoreChoice({ householdId, store: a?.store === 'self' ? null : (a?.store ?? null) as Store | null,
+  const { choose: chooseStore, linkSheet } = useStoreChoice({ householdId, store: h?.store === 'self' ? null : (h?.store ?? null) as Store | null,
     picnicLinked: linked, onError: (text) => setError(text),
-    onChanged: (st) => { if (st === 'picnic') setLinked(true); setA((cur) => cur && { ...cur, store: st ?? 'self', picnic: st === 'picnic' }) } })
+    onChanged: (st) => { if (st === 'picnic') setLinked(true); setH((cur) => cur && { ...cur, store: st ?? 'self', picnic: st === 'picnic' }) } })
 
   useEffect(() => {
     Promise.all([
       supabase.from('profiles').select('answers').eq('household_id', householdId).maybeSingle(),
       supabase.from('households').select('store, picnic_linked').eq('id', householdId).maybeSingle(),
-    ]).then(([{ data }, { data: h }]) => {
+      supabase.from('person_answers').select('answers').eq('household_id', householdId).eq('user_id', userId).maybeSingle(),
+      supabase.rpc('profile_progress', { p_household: householdId }),
+    ]).then(([{ data }, { data: hh }, { data: own }, { data: prog }]) => {
       const saved = (data?.answers ?? {}) as Partial<Answers>
-      // The household's store (Huishouden) wins; older answers only knew Picnic yes/no.
-      setLinked(!!h?.picnic_linked)
-      const store: Shop | undefined = h ? (h.store ?? 'self') : saved.store ?? (saved.picnic === undefined ? undefined : saved.picnic ? 'picnic' : 'self')
-      // "me" is whoever is filling this in now: the person with my display name (added first if missing).
-      let people = (saved.people ?? []).map((p) => ({ ...p, me: p.name === myName }))
-      if (!people.some((p) => p.me)) people = [{ name: myName, me: true }, ...people]
-      setA({ appliances: ['Oven', 'Microwave'], ...saved, people, store })
+      setLinked(!!hh?.picnic_linked)
+      // The household's store (Huishouden) wins.
+      const store: Shop | undefined = hh ? (hh.store ?? 'self') : saved.store
+      setH({ appliances: ['Oven', 'Microwave'], ...saved, people: saved.people ?? [], store })
+      setMine((own?.answers ?? {}) as PersonAnswers)
+      setProgress(prog as Progress)
     })
     supabase.from('recipes').select('slug, title, photo_path, meals, base').not('photo_path', 'is', null).order('title').limit(300).then(({ data }) => {
       const seen = new Set<string>()
       setPhotos(mixed(((data ?? []) as TastePhoto[]).filter((r) => !seen.has(r.slug) && seen.add(r.slug))))
     })
-  }, [householdId, myName])
+  }, [householdId, userId])
 
-  if (!a) return <main className="app bare"><div className="skel" style={{ height: 6 }} /><div className="skel" style={{ height: 240 }} /></main>
+  if (!h || !mine) return <main className="app bare"><div className="skel" style={{ height: 6 }} /><div className="skel" style={{ height: 240 }} /></main>
 
-  const set = (patch: Partial<Answers>) => setA({ ...a, ...patch })
-  const setPerson = (i: number, patch: Partial<Person>) => set({ people: a.people.map((p, j) => (j === i ? { ...p, ...patch } : p)) })
-  const toggle = (key: keyof Answers, value: string) => {
-    const list = (a[key] as string[] | undefined) ?? []
-    set({ [key]: list.includes(value) ? list.filter((x) => x !== value) : [...list, value] } as Partial<Answers>)
-  }
+  const step = steps[at]
+  const setHouse = (patch: Partial<Answers>) => setH({ ...h, ...patch })
+  const setMe = (patch: Partial<PersonAnswers>) => setMine({ ...mine, ...patch })
+  const setPerson = (i: number, patch: Partial<Person>) => setHouse({ people: h.people.map((p, j) => (j === i ? { ...p, ...patch } : p)) })
+  const toggleIn = (list: string[] | undefined, v: string) => (list ?? []).includes(v) ? (list ?? []).filter((x) => x !== v) : [...(list ?? []), v]
   const num = (v: string) => (v === '' ? undefined : Number(v))
   const pickShop = (v: string) => chooseStore(v === 'self' ? null : v as Store)
-  const delivered = a.store === 'ah' || a.store === 'picnic'
-  const meIdx = a.people.findIndex((p) => p.me)
-  const myTastes = a.people[meIdx]?.tastes ?? (meIdx === 0 ? a.tastes : undefined) ?? {}
+  const delivered = h.store === 'ah' || h.store === 'picnic'
+  const myTastes = mine.tastes ?? {}
   const setTaste = (slug: string, t: Taste) => {
     const tastes = { ...myTastes }
     if (tastes[slug] === t) delete tastes[slug]; else tastes[slug] = t
-    setPerson(meIdx, { tastes })
+    setMe({ tastes })
   }
   const likes = Object.values(myTastes).filter((t) => t === 'like').length
   const dislikes = Object.values(myTastes).filter((t) => t === 'dislike').length
+  const others = (progress?.people ?? []).filter((p) => p.user_id !== userId)
 
-  async function save(final: boolean) {
-    const people = a!.people.map(({ me: _me, ...p }) => p)
-    const answers = { ...a!, people, ...(final ? { completed_at: new Date().toISOString() } : {}) }
-    const { data: u } = await supabase.auth.getUser()
-    const row: Record<string, unknown> = { answers, updated_by: u.user?.id }
+  async function saveMine(final: boolean) {
+    const { error } = await supabase.rpc('save_my_answers', { p_household: householdId, p_answers: mine, p_final: final })
+    if (error) throw error
+  }
+  async function saveHouse(final: boolean, answers: Answers = h!) {
+    const row: Record<string, unknown> = { answers: final ? { ...answers, completed_at: new Date().toISOString() } : answers, updated_by: userId }
     if (final) row.updated_at = new Date().toISOString()
     const { error } = await supabase.from('profiles').update(row).eq('household_id', householdId)
     if (error) throw error
@@ -88,51 +96,68 @@ export default function ProfileWizard({ householdId, myName, myEmail, isOwner, s
 
   async function next() {
     setError(null)
-    if (step === 0 && a!.people.some((p) => !p.name.trim())) { setError('Geef iedereen een naam.'); return }
-    if (step === 0 && a!.people.some((p) => p.email && !EMAIL.test(p.email.trim()))) { setError('Een van de e-mailadressen klopt niet helemaal.'); return }
+    if (step === 'who' && h!.people.some((p) => !p.name.trim())) { setError('Geef iedereen een naam.'); return }
+    if (step === 'who' && h!.people.some((p) => p.email && !EMAIL.test(p.email.trim()))) { setError('Een van de e-mailadressen klopt niet helemaal.'); return }
     setBusy(true)
     try {
-      if (step < STEPS.length - 1) { await save(false); setStep(step + 1); window.scrollTo(0, 0) }
-      else await finish()
+      if (step !== 'done') {
+        await saveMine(false)
+        if (isOwner) await saveHouse(false)
+        setAt(at + 1); window.scrollTo(0, 0)
+      } else await finish()
     } catch (e) { setError(friendly(e)) }
     setBusy(false)
   }
 
   async function finish() {
-    await save(true)
-    if (isOwner && a!.delivery_days?.length) {
-      await supabase.from('households').update({ deliveries: { days: a!.delivery_days, window: a!.delivery_window ?? 'late_morning' } }).eq('id', householdId)
-    }
     const invited: Invited[] = []
     if (isOwner) {
-      for (const p of a!.people) {
-        if (p.me || !p.email?.trim()) continue
+      // People with an email address answer for themselves: invite them, and they leave the owner's list.
+      let people = h!.people
+      for (const p of h!.people) {
+        if (!p.email?.trim()) continue
         const { data, error } = await supabase.rpc('invite_by_email', { p_household: householdId, p_email: p.email.trim(), p_name: p.name.trim() })
-        if (!error && data) invited.push({ name: p.name, email: p.email.trim().toLowerCase() })
-        else if (error && !/household_not_approved/.test(error.message)) throw error
+        if (error && !/household_not_approved/.test(error.message)) throw error
+        if (!error) { people = people.filter((x) => x !== p); if (data) invited.push({ name: p.name, email: p.email.trim().toLowerCase() }) }
       }
+      if (h!.delivery_days?.length) {
+        await supabase.from('households').update({ deliveries: { days: h!.delivery_days, window: h!.delivery_window ?? 'late_morning' } }).eq('id', householdId)
+      }
+      await saveHouse(true, { ...h!, people })
     }
-    setDone(invited)
+    await saveMine(true)
+    const { data: prog } = await supabase.rpc('profile_progress', { p_household: householdId })
+    const p = prog as Progress | null
+    setDone({ invited, waiting: (p?.people ?? []).filter((x) => !x.done).map((x) => x.name) })
   }
 
-  if (done) return <Done invited={done} onClose={onClose} />
-  const go = (s: number) => { setStep(s); window.scrollTo(0, 0) }
+  if (done) return <Done {...done} onClose={onClose} />
+  const go = (s: Step) => { setAt(steps.indexOf(s)); window.scrollTo(0, 0) }
 
   return (
     <main className="app bare wizard">
       <header className="wizard-top">
-        <button className="back" onClick={step === 0 ? onClose : () => go(step - 1)} aria-label={step === 0 ? 'Sluiten' : 'Terug'}><BackIcon /></button>
-        <span className="caption">{step + 1} van {STEPS.length}</span>
+        <button className="back" onClick={at === 0 ? onClose : () => { setAt(at - 1); window.scrollTo(0, 0) }} aria-label={at === 0 ? 'Sluiten' : 'Terug'}><BackIcon /></button>
+        <span className="caption">{at + 1} van {steps.length}</span>
       </header>
-      <div className="progress" role="progressbar" aria-valuenow={step + 1} aria-valuemin={1} aria-valuemax={STEPS.length}>
-        <div style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} />
+      <div className="progress" role="progressbar" aria-valuenow={at + 1} aria-valuemin={1} aria-valuemax={steps.length}>
+        <div style={{ width: `${((at + 1) / steps.length) * 100}%` }} />
       </div>
 
-      {step === 0 && (
+      {step === 'who' && (
         <section className="wz">
           <h1>Wie eet mee?</h1>
-          <p className="lead">Iedereen die hier mee-eet. Met een e-mailadres krijgen ze een uitnodiging.</p>
-          {a.people.map((p, i) => (
+          <p className="lead">Iedereen met een eigen account vult zelf zijn deel in: doel, wat ze niet eten en wat ze lekker vinden. De planner voegt het samen tot één menu.</p>
+          <div className="card flush">
+            <div className="list-row"><span className="avatar">{initials(myName)}</span><span className="grow">{myName}<br /><span className="small muted">Dat ben jij</span></span></div>
+            {others.map((p) => (
+              <div key={p.name + (p.user_id ?? '')} className="list-row"><span className="avatar">{initials(p.name)}</span>
+                <span className="grow">{p.name}<br /><span className="small muted">{p.invited ? 'Uitgenodigd, vult zelf in na het inloggen' : p.done ? 'Heeft het eigen deel ingevuld' : 'Vult het eigen deel zelf in'}</span></span>
+                {p.done && <CheckIcon />}</div>
+            ))}
+          </div>
+          {h.people.length > 0 && <h3>Zonder eigen account</h3>}
+          {h.people.map((p, i) => (
             <div key={i} className="card">
               <div className="row" style={{ flexWrap: 'nowrap' }}>
                 <span className="avatar lg">{initials(p.name || '?')}</span>
@@ -140,68 +165,75 @@ export default function ProfileWizard({ householdId, myName, myEmail, isOwner, s
                   <Field label="Naam"><input type="text" value={p.name} maxLength={40} onChange={(e) => setPerson(i, { name: e.target.value })} /></Field>
                 </div>
               </div>
-              {p.me
-                ? <p className="small muted">Dat ben jij ({myEmail})</p>
-                : isOwner && (
-                  <Field label="E-mailadres" help="Optioneel: dan krijgt diegene een uitnodiging.">
-                    <input type="email" value={p.email ?? ''} autoComplete="off" onChange={(e) => setPerson(i, { email: e.target.value })} />
-                  </Field>
-                )}
-              <span className="small muted">Optioneel: voor de juiste porties</span>
-              <div className="trio">
-                <Field label="Leeftijd"><input type="number" inputMode="numeric" value={p.age ?? ''} onChange={(e) => setPerson(i, { age: num(e.target.value) })} /></Field>
-                <Field label="Lengte"><span className="suffix"><input type="number" inputMode="numeric" value={p.height_cm ?? ''} onChange={(e) => setPerson(i, { height_cm: num(e.target.value) })} /><span>cm</span></span></Field>
-                <Field label="Gewicht"><span className="suffix"><input type="number" inputMode="decimal" value={p.weight_kg ?? ''} onChange={(e) => setPerson(i, { weight_kg: num(e.target.value) })} /><span>kg</span></span></Field>
-              </div>
-              {!p.me && <button className="btn ghost small" style={{ justifySelf: 'start', color: 'var(--danger)' }} onClick={() => set({ people: a.people.filter((_, j) => j !== i) })}>Verwijderen</button>}
+              <Field label="E-mailadres" help="Met een e-mailadres krijgt diegene een uitnodiging en vult het zelf in. Zonder (bijvoorbeeld voor een kind) vul jij het hieronder in.">
+                <input type="email" value={p.email ?? ''} autoComplete="off" onChange={(e) => setPerson(i, { email: e.target.value })} />
+              </Field>
+              {!p.email?.trim() && <>
+                <span className="small muted">Optioneel: voor de juiste porties</span>
+                <div className="trio">
+                  <Field label="Leeftijd"><input type="number" inputMode="numeric" value={p.age ?? ''} onChange={(e) => setPerson(i, { age: num(e.target.value) })} /></Field>
+                  <Field label="Lengte"><span className="suffix"><input type="number" inputMode="numeric" value={p.height_cm ?? ''} onChange={(e) => setPerson(i, { height_cm: num(e.target.value) })} /><span>cm</span></span></Field>
+                  <Field label="Gewicht"><span className="suffix"><input type="number" inputMode="decimal" value={p.weight_kg ?? ''} onChange={(e) => setPerson(i, { weight_kg: num(e.target.value) })} /><span>kg</span></span></Field>
+                </div>
+                <div className="group"><span className="small muted">Doel</span>
+                  <Chips options={GOALS} value={p.goal ? [p.goal] : []} onPick={(v) => setPerson(i, { goal: v })} /></div>
+                <div className="group"><span className="small muted">Eet niet</span>
+                  <Chips options={AVOID} value={p.avoid ?? []} onPick={(v) => setPerson(i, { avoid: toggleIn(p.avoid, v) })} multi /></div>
+                <Field label="Nog iets? Allergieën, wat diegene niet lust"><input type="text" value={p.allergies ?? ''} onChange={(e) => setPerson(i, { allergies: e.target.value })} /></Field>
+              </>}
+              <button className="btn ghost small" style={{ justifySelf: 'start', color: 'var(--danger)' }} onClick={() => setHouse({ people: h.people.filter((_, j) => j !== i) })}>Verwijderen</button>
             </div>
           ))}
-          <button className="btn secondary" onClick={() => set({ people: [...a.people, { name: '' }] })}><PlusIcon />Iemand toevoegen</button>
+          <button className="btn secondary" onClick={() => setHouse({ people: [...h.people, { name: '' }] })}><PlusIcon />Iemand toevoegen</button>
         </section>
       )}
 
-      {step === 1 && (
+      {step === 'me' && (
         <section className="wz">
-          <h1>Doelen</h1>
-          <p className="lead">Zo passen de porties bij iedereen.</p>
-          {a.people.map((p, i) => (
-            <div key={i} className="card">
-              <h3>{p.name || 'Iemand'}</h3>
-              <div className="group"><span className="small muted">Hoe actief?</span>
-                <Chips options={ACTIVITY} value={p.activity ? [p.activity] : []} onPick={(v) => setPerson(i, { activity: v })} /></div>
-              <div className="group"><span className="small muted">Doel</span>
-                <Chips options={GOALS} value={p.goal ? [p.goal] : []} onPick={(v) => setPerson(i, { goal: v })} /></div>
-              {p.goal === 'Lose weight' && (
-                <Field label="Hoeveel kilo eraf?"><span className="suffix" style={{ maxWidth: 140 }}><input type="number" inputMode="numeric" value={p.goal_kg ?? ''} onChange={(e) => setPerson(i, { goal_kg: num(e.target.value) })} /><span>kg</span></span></Field>
-              )}
-            </div>
-          ))}
+          <h1>Over jou</h1>
+          <p className="lead">Dit is jouw deel, {myName}. Zo passen de porties bij jou.</p>
+          <span className="small muted">Optioneel: voor de juiste porties</span>
+          <div className="trio">
+            <Field label="Leeftijd"><input type="number" inputMode="numeric" value={mine.age ?? ''} onChange={(e) => setMe({ age: num(e.target.value) })} /></Field>
+            <Field label="Lengte"><span className="suffix"><input type="number" inputMode="numeric" value={mine.height_cm ?? ''} onChange={(e) => setMe({ height_cm: num(e.target.value) })} /><span>cm</span></span></Field>
+            <Field label="Gewicht"><span className="suffix"><input type="number" inputMode="decimal" value={mine.weight_kg ?? ''} onChange={(e) => setMe({ weight_kg: num(e.target.value) })} /><span>kg</span></span></Field>
+          </div>
+          <div className="group"><h3>Hoe actief ben je?</h3>
+            <Chips options={ACTIVITY} value={mine.activity ? [mine.activity] : []} onPick={(v) => setMe({ activity: v })} /></div>
+          <div className="group"><h3>Je doel</h3>
+            <Chips options={GOALS} value={mine.goal ? [mine.goal] : []} onPick={(v) => setMe({ goal: v })} /></div>
+          {mine.goal === 'Lose weight' && (
+            <Field label="Hoeveel kilo eraf?"><span className="suffix" style={{ maxWidth: 140 }}><input type="number" inputMode="numeric" value={mine.goal_kg ?? ''} onChange={(e) => setMe({ goal_kg: num(e.target.value) })} /><span>kg</span></span></Field>
+          )}
+          <div className="group"><h3>Dieet</h3>
+            <Chips options={DIET} value={mine.diet_tags ?? []} onPick={(v) => setMe({ diet_tags: toggleIn(mine.diet_tags, v) })} multi /></div>
+          <Field label="In je eigen woorden (optioneel)"><input type="text" value={mine.diet ?? ''} onChange={(e) => setMe({ diet: e.target.value })} /></Field>
         </section>
       )}
 
-      {step === 2 && (
+      {step === 'cook' && (
         <section className="wz">
           <h1>Koken</h1>
           <div className="group"><h3>Hoeveel tijd voor het avondeten?</h3>
-            <Chips options={COOK_MINUTES} value={a.cook_minutes ? [String(a.cook_minutes)] : []} onPick={(v) => set({ cook_minutes: Number(v) })} /></div>
+            <Chips options={COOK_MINUTES} value={h.cook_minutes ? [String(h.cook_minutes)] : []} onPick={(v) => setHouse({ cook_minutes: Number(v) })} /></div>
           <div className="group"><h3>Wat hebben jullie in de keuken?</h3>
-            <Chips options={APPLIANCES} value={a.appliances ?? []} onPick={(v) => toggle('appliances', v)} multi /></div>
+            <Chips options={APPLIANCES} value={h.appliances ?? []} onPick={(v) => setHouse({ appliances: toggleIn(h.appliances, v) })} multi /></div>
           <div className="group"><h3>Snijden en voorbereiden</h3>
-            <Chips options={CUTTING} value={a.cutting ? [a.cutting] : []} onPick={(v) => set({ cutting: v })} /></div>
+            <Chips options={CUTTING} value={h.cutting ? [h.cutting] : []} onPick={(v) => setHouse({ cutting: v })} /></div>
         </section>
       )}
 
-      {step === 3 && (
+      {step === 'meals' && (
         <section className="wz">
           <h1>Maaltijden</h1>
           <p className="lead">Tik alles aan wat past.</p>
-          <div className="group"><h3>Ontbijt</h3><Chips options={BREAKFAST} value={a.breakfast_styles ?? []} onPick={(v) => toggle('breakfast_styles', v)} multi /></div>
-          <div className="group"><h3>Lunch</h3><Chips options={LUNCH} value={a.lunch_styles ?? []} onPick={(v) => toggle('lunch_styles', v)} multi /></div>
-          <div className="group"><h3>Avondeten</h3><Chips options={DINNER} value={a.dinner_styles ?? []} onPick={(v) => toggle('dinner_styles', v)} multi /></div>
+          <div className="group"><h3>Jouw ontbijt</h3><Chips options={BREAKFAST} value={mine.breakfast_styles ?? []} onPick={(v) => setMe({ breakfast_styles: toggleIn(mine.breakfast_styles, v) })} multi /></div>
+          <div className="group"><h3>Jouw lunch</h3><Chips options={LUNCH} value={mine.lunch_styles ?? []} onPick={(v) => setMe({ lunch_styles: toggleIn(mine.lunch_styles, v) })} multi /></div>
+          {isOwner && <div className="group"><h3>Avondeten (voor iedereen)</h3><Chips options={DINNER} value={h.dinner_styles ?? []} onPick={(v) => setHouse({ dinner_styles: toggleIn(h.dinner_styles, v) })} multi /></div>}
         </section>
       )}
 
-      {step === TASTE && (
+      {step === 'taste' && (
         <section className="wz">
           <h1>Jouw smaak</h1>
           <p className="lead">Tik <b>Lekker</b> of <b>Liever niet</b>. Twijfel je? Sla hem over.</p>
@@ -223,69 +255,65 @@ export default function ProfileWizard({ householdId, myName, myEmail, isOwner, s
             })}
           </div>
           {photos && photos.length > shown && <button className="btn secondary" onClick={() => setShown(shown + PAGE)}>Meer gerechten</button>}
-          <Field label="Favoriete gerechten of keukens"><textarea value={a.likes ?? ''} onChange={(e) => set({ likes: e.target.value })} placeholder="Bijv. Thaise curry, lasagne, alles met kip" /></Field>
-          <Field label="Echt niet lekker"><textarea value={a.dislikes ?? ''} onChange={(e) => set({ dislikes: e.target.value })} placeholder="Bijv. vis voor Jimmy, olijven, champignons" /></Field>
+          <Field label="Jouw favoriete gerechten of keukens"><textarea value={mine.likes ?? ''} onChange={(e) => setMe({ likes: e.target.value })} placeholder="Bijv. Thaise curry, lasagne, alles met kip" /></Field>
+          <Field label="Echt niet lekker"><textarea value={mine.dislikes ?? ''} onChange={(e) => setMe({ dislikes: e.target.value })} placeholder="Bijv. vis, olijven, champignons" /></Field>
           {(likes > 0 || dislikes > 0) && <div className="counter"><span className="pill">{likes} lekker · {dislikes} liever niet</span></div>}
         </section>
       )}
 
-      {step === 5 && (
+      {step === 'avoid' && (
         <section className="wz">
-          <h1>Vermijden & dieet</h1>
-          <div className="group"><h3>Wat eten jullie niet?</h3>
-            <Chips options={AVOID} value={a.avoid ?? []} onPick={(v) => toggle('avoid', v)} multi /></div>
-          <Field label="Nog iets? Allergieën, en voor wie" ><input type="text" value={a.allergies ?? ''} onChange={(e) => set({ allergies: e.target.value })} /></Field>
-          <div className="group"><h3>Dieet</h3>
-            <Chips options={DIET} value={a.diet_tags ?? []} onPick={(v) => toggle('diet_tags', v)} multi /></div>
-          <Field label="In je eigen woorden (optioneel)"><input type="text" value={a.diet ?? ''} onChange={(e) => set({ diet: e.target.value })} /></Field>
+          <h1>Wat eet jij niet?</h1>
+          <div className="group"><Chips options={AVOID} value={mine.avoid ?? []} onPick={(v) => setMe({ avoid: toggleIn(mine.avoid, v) })} multi /></div>
+          <Field label="Nog iets? Allergieën, of wat je liever niet te veel eet"><input type="text" value={mine.allergies ?? ''} onChange={(e) => setMe({ allergies: e.target.value })} /></Field>
         </section>
       )}
 
-      {step === 6 && (
+      {step === 'shop' && (
         <section className="wz">
           <h1>Boodschappen</h1>
           <div className="group"><h3>Waar doen jullie boodschappen?</h3>
-            {isOwner
-              ? <><Chips options={SHOPS} value={a.store ? [a.store] : []} onPick={pickShop} />{linkSheet}</>
-              : <p className="small muted">{a.store ? `Bij ${label(SHOPS, a.store)}.` : 'Nog niet gekozen.'} Dat kiest de eigenaar van het huishouden.</p>}
-            {delivered && <p className="small muted">De planner zet per bezorging een {label(SHOPS, a.store!)}-mandje klaar. Jij haalt weg wat je nog hebt en bestelt met één tik.</p>}
-            {a.store === 'self' && <p className="small muted">Je krijgt een boodschappenlijst in het Winkelmandje.</p>}
+            <Chips options={SHOPS} value={h.store ? [h.store] : []} onPick={pickShop} />{linkSheet}
+            {delivered && <p className="small muted">De planner zet per bezorging een {label(SHOPS, h.store!)}-mandje klaar. Jij haalt weg wat je nog hebt en bestelt met één tik.</p>}
+            {h.store === 'self' && <p className="small muted">Je krijgt een boodschappenlijst in het Winkelmandje.</p>}
           </div>
           <div className="group"><h3>{delivered ? 'Op welke dagen willen jullie de boodschappen laten bezorgen?' : 'Op welke dagen doen jullie boodschappen?'}</h3>
             <p className="small muted">Elke {delivered ? 'bezorging' : 'boodschappendag'} koopt in voor de maaltijden tot de volgende. Twee dagen per week houdt alles vers.</p>
-            <Chips options={DAYS} value={a.delivery_days ?? []} onPick={(v) => toggle('delivery_days', v)} multi /></div>
+            <Chips options={DAYS} value={h.delivery_days ?? []} onPick={(v) => setHouse({ delivery_days: toggleIn(h.delivery_days, v) })} multi /></div>
           {delivered && (
             <div className="group"><h3>Liefst bezorgd</h3>
-              <Chips options={WINDOWS} value={a.delivery_window ? [a.delivery_window] : []} onPick={(v) => set({ delivery_window: v })} /></div>
+              <Chips options={WINDOWS} value={h.delivery_window ? [h.delivery_window] : []} onPick={(v) => setHouse({ delivery_window: v })} /></div>
           )}
-          <Field label="Budget per week"><span className="suffix" style={{ maxWidth: 160 }}><input type="number" inputMode="numeric" value={a.budget_week ?? ''} onChange={(e) => set({ budget_week: num(e.target.value) })} placeholder="120" /><span>€</span></span></Field>
+          <Field label="Budget per week"><span className="suffix" style={{ maxWidth: 160 }}><input type="number" inputMode="numeric" value={h.budget_week ?? ''} onChange={(e) => setHouse({ budget_week: num(e.target.value) })} placeholder="120" /><span>€</span></span></Field>
         </section>
       )}
 
-      {step === 7 && (
+      {step === 'done' && (
         <section className="wz">
           <h1>Bijna klaar</h1>
-          <Field label="Moet de planner nog iets weten?"><textarea value={a.extra ?? ''} onChange={(e) => set({ extra: e.target.value })}
-            placeholder="Bijv. we hebben 3 katten, Laura sport op dinsdag, vrijdag nooit koken" /></Field>
+          <Field label="Moet de planner nog iets over jou weten?"><textarea value={mine.extra ?? ''} onChange={(e) => setMe({ extra: e.target.value })}
+            placeholder="Bijv. ik sport op dinsdag, lunch neem ik mee naar werk, geen kiwi" /></Field>
+          {isOwner && <Field label="En over het huishouden?"><textarea value={h.extra ?? ''} onChange={(e) => setHouse({ extra: e.target.value })}
+            placeholder="Bijv. we hebben 3 katten, vrijdag nooit koken" /></Field>}
           <div className="card summary" style={{ paddingTop: 8, paddingBottom: 8 }}>
-            <Line k="Wie" v={a.people.map((p) => p.name + (p.email && !p.me ? ' ✉' : '')).join(', ')} onEdit={() => go(0)} />
-            <Line k="Koken" v={[a.cook_minutes && `${a.cook_minutes} min`, ...labels(APPLIANCES, a.appliances)].filter(Boolean).join(', ')} onEdit={() => go(2)} />
-            <Line k="Maaltijden" v={[...labels(BREAKFAST, a.breakfast_styles), ...labels(LUNCH, a.lunch_styles), ...labels(DINNER, a.dinner_styles)].join(', ')} onEdit={() => go(3)} />
-            <Line k="Smaak" v={`${likes} lekker, ${dislikes} liever niet`} onEdit={() => go(TASTE)} />
-            <Line k="Vermijden" v={[...labels(AVOID, a.avoid), a.allergies].filter(Boolean).join(', ')} onEdit={() => go(5)} />
-            <Line k="Dieet" v={[...labels(DIET, a.diet_tags), a.diet].filter(Boolean).join(', ')} onEdit={() => go(5)} />
-            <Line k="Boodschappen" v={[a.store ? label(SHOPS, a.store) : '', labels(DAYS, a.delivery_days).join(' + '),
-              a.delivery_window && label(WINDOWS, a.delivery_window).toLowerCase(), a.budget_week ? `€ ${a.budget_week} per week` : ''].filter(Boolean).join(', ')} onEdit={() => go(6)} />
+            {isOwner && <Line k="Wie" v={[myName, ...others.map((p) => p.name), ...h.people.map((p) => p.name + (p.email ? ' ✉' : ''))].join(', ')} onEdit={() => go('who')} />}
+            <Line k="Jij" v={[mine.goal && label(GOALS, mine.goal), ...labels(DIET, mine.diet_tags)].filter(Boolean).join(', ')} onEdit={() => go('me')} />
+            {isOwner && <Line k="Koken" v={[h.cook_minutes && `${h.cook_minutes} min`, ...labels(APPLIANCES, h.appliances)].filter(Boolean).join(', ')} onEdit={() => go('cook')} />}
+            <Line k="Maaltijden" v={[...labels(BREAKFAST, mine.breakfast_styles), ...labels(LUNCH, mine.lunch_styles), ...(isOwner ? labels(DINNER, h.dinner_styles) : [])].join(', ')} onEdit={() => go('meals')} />
+            <Line k="Smaak" v={`${likes} lekker, ${dislikes} liever niet`} onEdit={() => go('taste')} />
+            <Line k="Eet niet" v={[...labels(AVOID, mine.avoid), mine.allergies].filter(Boolean).join(', ')} onEdit={() => go('avoid')} />
+            {isOwner && <Line k="Boodschappen" v={[h.store ? label(SHOPS, h.store) : '', labels(DAYS, h.delivery_days).join(' + '),
+              h.delivery_window && label(WINDOWS, h.delivery_window).toLowerCase(), h.budget_week ? `€ ${h.budget_week} per week` : ''].filter(Boolean).join(', ')} onEdit={() => go('shop')} />}
           </div>
-          <p className="small muted">De planner leest dit meestal binnen een paar minuten. Onder <b>Huishouden</b> zie je wat hij ervan begreep.</p>
+          <p className="small muted">Als iedereen zijn deel heeft ingevuld, leest de planner het en maakt hij jullie menu. Onder <b>Huishouden</b> zie je wie al klaar is.</p>
         </section>
       )}
 
       {error && <p className="error" role="alert">{error}</p>}
       <div className="wizard-bottom">
         <div>
-          {(step === 1 || step === TASTE) && <button className="btn ghost small" disabled={busy} onClick={next}>Overslaan</button>}
-          <button className="btn block" disabled={busy} onClick={next}>{busy ? 'Opslaan…' : step === STEPS.length - 1 ? 'Opslaan' : 'Volgende'}</button>
+          {step === 'taste' && <button className="btn ghost small" disabled={busy} onClick={next}>Overslaan</button>}
+          <button className="btn block" disabled={busy} onClick={next}>{busy ? 'Opslaan…' : step === 'done' ? 'Klaar' : 'Volgende'}</button>
         </div>
       </div>
     </main>
@@ -316,7 +344,7 @@ function Line({ k, v, onEdit }: { k: string; v: string; onEdit: () => void }) {
   )
 }
 
-function Done({ invited, onClose }: { invited: Invited[]; onClose: () => void }) {
+function Done({ invited, waiting, onClose }: { invited: Invited[]; waiting: string[]; onClose: () => void }) {
   const [copied, setCopied] = useState(false)
   return (
     <main className="app bare">
@@ -324,10 +352,12 @@ function Done({ invited, onClose }: { invited: Invited[]; onClose: () => void })
         <div className="stack" style={{ maxWidth: 380, gap: 16, justifyItems: 'center' }}>
           <img className="logo" src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
           <h1>Opgeslagen! 🍀</h1>
-          <p className="muted">De planner leest jullie profiel meestal binnen een paar minuten. Onder <b>Huishouden</b> zie je wat hij ervan begreep.</p>
+          <p className="muted">{waiting.length
+            ? `We wachten nog op ${waiting.join(' en ')}. Zodra iedereen klaar is, maakt de planner jullie menu.`
+            : 'De planner leest het meestal binnen een paar minuten. Onder Huishouden zie je wat hij ervan begreep.'}</p>
           {invited.length > 0 && (
             <div className="card" style={{ textAlign: 'left', width: '100%' }}>
-              <h3>Stuur ze de link, dan kunnen ze meteen inloggen:</h3>
+              <h3>Stuur ze de link, dan kunnen ze inloggen en hun eigen deel invullen:</h3>
               {invited.map((p) => (
                 <div key={p.email} className="spread">
                   <span>{p.name}<br /><span className="small muted">{p.email}</span></span>

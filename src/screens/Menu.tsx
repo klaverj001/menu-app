@@ -92,8 +92,8 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
         <div className="card empty">
           <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
           <h2>Jullie menu komt eraan</h2>
-          <p className="muted">{isOwner ? 'Vul eerst jullie profiel in, dan maakt de planner jullie menu.' : 'Nieuwe menu’s verschijnen rond de 15e van de maand.'}</p>
-          {isOwner && <a className="btn" href="#/profile">Profiel invullen</a>}
+          <p className="muted">Iedereen vult zijn eigen deel van het profiel in. Zodra iedereen klaar is, maakt de planner jullie menu. Onder <b>Huishouden</b> zie je wie al klaar is.</p>
+          <a className="btn" href="#/profile">{isOwner ? 'Profiel invullen' : 'Vul je eigen deel in'}</a>
         </div>
       )}
 

@@ -4,21 +4,44 @@
 
 export type Taste = 'like' | 'dislike'
 
-export type Person = {
-  name: string
-  email?: string          // other people: they get an invite to the household
-  me?: boolean            // marks who this is for the person filling in (set from the display name)
+/** One person's own part of the profile: each member fills it in on their own phone (person_answers, written
+ *  only by that person). The owner fills the same fields in for people without an account (Answers.people). */
+export type PersonAnswers = {
   age?: number
   height_cm?: number
   weight_kg?: number
   activity?: string
   goal?: string
   goal_kg?: number
-  tastes?: Record<string, Taste>   // this person's picks in the photo picker: recipe slug -> like / dislike
+  diet_tags?: string[]
+  diet?: string
+  avoid?: string[]
+  allergies?: string
+  breakfast_styles?: string[]
+  lunch_styles?: string[]
+  tastes?: Record<string, Taste>   // the photo picker: recipe slug -> like / dislike
+  likes?: string
+  dislikes?: string
+  extra?: string                   // anything else the planner should know about this person
 }
 
+/** Where a household's profile stands (RPC profile_progress): who is done, who we still wait for. */
+export type Progress = {
+  household_done: boolean
+  start_now: boolean
+  ready: boolean
+  people: { name: string; user_id: string | null; role: 'owner' | 'member'; done: boolean; invited: boolean }[]
+}
+
+/** Someone without an account of their own (a child, or a partner who doesn't use the app): the owner answers for them.
+ *  With an email address they get an invite instead, and answer for themselves. */
+export type Person = PersonAnswers & { name: string; email?: string }
+
+/** The household part, filled in once by the owner. Older households also kept personal fields here (diet_tags,
+ *  avoid, tastes, ...): the planner still reads those. */
 export type Answers = {
-  people: Person[]
+  people: Person[]                    // people without an account of their own
+  start_now?: string                  // the owner chose to start the first menu without waiting for everyone
   cook_minutes?: number
   appliances?: string[]
   cutting?: string
