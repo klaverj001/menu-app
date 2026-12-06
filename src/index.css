@@ -443,3 +443,8 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 
 /* Ander menu: the ask at the top of the menu. */
 .new-menu { display: flex; align-items: center; gap: 12px; }
+
+/* A calm loader for "the planner is working" */
+.spinner { width: 36px; height: 36px; border-radius: 50%; border: 3px solid var(--green-100, #dcefe2); border-top-color: var(--green-700, #2f7a4a); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }

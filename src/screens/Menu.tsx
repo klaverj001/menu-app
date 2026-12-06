@@ -26,6 +26,9 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
   const today = todayISO()
 
   const visible = useMemo(() => data.days.filter((d) => showPast || d.day >= today), [data.days, showPast, today])
+  // The planner is reading the profile or making the first menu (set by the app check; stale after an hour).
+  const working = !!data.status && ['planning', 'reading'].includes(data.status.state)
+    && Date.now() - Date.parse(data.status.updated_at) < 3600_000
   const weeks = useMemo(() => {
     const out: { name: string; theme: string | null; days: PlanDay[] }[] = []
     for (const d of visible) {
@@ -88,7 +91,17 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
       {plan && weeks.length > 0 && <NewMenu plan={plan} notes={data.notes} toast={setToast} />}
       <InstallHint />
 
-      {weeks.length === 0 && (
+      {weeks.length === 0 && working && (
+        <div className="card empty" role="status">
+          <span className="spinner" aria-hidden="true" />
+          <h2>{data.status!.state === 'reading' ? 'De planner leest jullie profiel' : 'De planner maakt jullie menu'}</h2>
+          <p className="muted">{data.status!.state === 'reading'
+            ? 'Dat duurt een paar minuten. Daarna begint hij meteen aan jullie eerste menu.'
+            : 'Dat duurt meestal 10 tot 15 minuten. Je krijgt een melding zodra het klaar is, en dan staat het hier.'}</p>
+        </div>
+      )}
+
+      {weeks.length === 0 && !working && (
         <div className="card empty">
           <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
           <h2>Jullie menu komt eraan</h2>

@@ -480,6 +480,11 @@ async function main() {
       const since = existsSync(lock) ? Number(readFileSync(lock, 'utf8')) || 0 : 0
       if (!nothing && Date.now() - since < LOCK_MS) { out({ reminded, busy: true, nothing_to_do: true }); break }
       if (!nothing) writeFileSync(lock, String(Date.now()))
+      // Let the app show that the planner is at work on a household that has no menu yet (the Menu page shows a loader).
+      const working = [...todo.first_menu.map((x) => [x.id, 'planning', 'De planner maakt jullie eerste menu']),
+        ...review.filter((r) => !r.reviewed_at).map((r) => [r.household_id, 'reading', 'De planner leest jullie profiel'])]
+      for (const [id, state, headline] of working)
+        await must(db.from('household_status').upsert({ household_id: id, state, headline, detail: '', delivery_id: null, updated_at: new Date().toISOString() }).select('household_id'))
       out({ reminded, ...todo, nothing_to_do: nothing })
       break
     }
