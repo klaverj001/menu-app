@@ -431,3 +431,12 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 
 /* First-time guide for ordering at AH */
 .sheet ol.steps .btn { display: flex; width: fit-content; margin-top: 8px; }
+
+/* Zelf naar de winkel: a ticked product turns green, as if it went into your cart. */
+.tick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tick-list { padding: 4px 8px 8px; }
+.tick-list .shop-item { padding: 0 8px; border-radius: 12px; border-bottom-color: transparent; transition: background 0.15s ease; }
+.tick-list .shop-item + .shop-item { margin-top: 2px; }
+.tick-list .shop-item.done { background: var(--green-100); }
+.tick-list .shop-item.done .name { text-decoration: none; color: var(--green-900); font-weight: 600; }
+.tick-list .shop-item.done .count { color: var(--green-800); }

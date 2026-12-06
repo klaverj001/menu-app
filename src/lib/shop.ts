@@ -44,6 +44,18 @@ export async function markOrdered(deliveryId: string, ordered = true) {
   if (error) throw error
 }
 
+/** "Zelf naar de winkel": tick one product off the shopping list (or back on). */
+export async function setChecked(deliveryId: string, item: string, checked: boolean) {
+  const { error } = await supabase.rpc('set_shopping_checked', { p_delivery: deliveryId, p_item: item, p_checked: checked })
+  if (error) throw error
+}
+
+/** The list as plain text, one product per line ("2× Halfvolle melk"): pasting it into Reminders on the iPhone
+ *  gives one item per line. Only what isn't ticked off yet. */
+export function listText(items: { item: string; count: number; checked?: boolean }[]) {
+  return items.filter((i) => !i.checked).map((i) => (i.count > 1 ? `${i.count}× ${i.item}` : i.item)).join('\n')
+}
+
 /** The Bonus offer if it still counts on that day (after its last day the normal price applies again). */
 export function activeDeal(p: StoreProduct, today: string) {
   return p.bonus && (!p.bonus_until || p.bonus_until >= today) ? { text: p.bonus, was: p.was_cents } : null
