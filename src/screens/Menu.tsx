@@ -8,7 +8,6 @@ import StatusBanner from '../components/StatusBanner'
 import DietPill from '../components/DietPill'
 import RecipeSheet from '../components/RecipeSheet'
 import InstallHint from '../components/InstallHint'
-import Inbox from '../components/Inbox'
 import SwapSheet, { type SwapTarget } from '../components/SwapSheet'
 import NewMenu, { NewMenuBanner } from '../components/NewMenu'
 import DayWishes from '../components/DayWishes'
@@ -87,7 +86,6 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
         <span className="row" style={{ gap: 8 }}>
           <DietPill householdId={data.household.id} onToast={(text) => setToast({ text })} />
           {plan && <span className="pill neutral">{plan.period_label}</span>}
-          <Inbox householdId={data.household.id} />
         </span>
       </header>
       <StatusBanner data={data} />

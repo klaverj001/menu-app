@@ -9,10 +9,12 @@ import MenuScreen from './screens/Menu'
 import Shopping from './screens/Shopping'
 import HouseholdScreen from './screens/Household'
 import ProfileWizard from './components/ProfileWizard'
-import { BagIcon, MenuIcon, PeopleIcon } from './components/Icons'
+import MessagesScreen from './screens/Messages'
+import { useMessages } from './lib/messages'
+import { BagIcon, BellIcon, MenuIcon, PeopleIcon } from './components/Icons'
 
-type Route = 'menu' | 'shopping' | 'household' | 'profile' | 'welcome'
-const routes: Route[] = ['menu', 'shopping', 'household', 'profile', 'welcome']
+type Route = 'menu' | 'shopping' | 'household' | 'messages' | 'profile' | 'welcome'
+const routes: Route[] = ['menu', 'shopping', 'household', 'messages', 'profile', 'welcome']
 
 function readRoute(): Route {
   const r = location.hash.replace(/^#\/?/, '').split('?')[0]
@@ -23,6 +25,7 @@ const hashParam = (k: string) => new URLSearchParams(location.hash.split('?')[1]
 const TABS = [
   { route: 'menu', label: 'Menu', Icon: MenuIcon },
   { route: 'shopping', label: 'Winkelmandje', Icon: BagIcon },
+  { route: 'messages', label: 'Meldingen', Icon: BellIcon },
   { route: 'household', label: 'Huishouden', Icon: PeopleIcon },
 ] as const
 
@@ -110,6 +113,7 @@ export default function App() {
 
   const householdId = membership?.[0]?.household_id ?? null
   const { data, error, reload } = useHouseholdData(householdId)
+  const inbox = useMessages(householdId)
 
   if (!configured) return <Problem text="Er ging iets mis met deze versie van de app. Probeer het later nog eens." />
   if (session === undefined) return <Loading />
@@ -152,6 +156,7 @@ export default function App() {
       <main className="app">
         {(route === 'menu' || route === 'welcome') && <MenuScreen data={data} isOwner={me.role === 'owner'} />}
         {route === 'shopping' && <Shopping data={data} isOwner={me.role === 'owner'} onChange={reload} />}
+        {route === 'messages' && <MessagesScreen messages={inbox.messages} seenAt={inbox.seenAt} markSeen={inbox.markSeen} />}
         {route === 'household' && <HouseholdScreen data={data} me={me} onChange={reload} />}
       </main>
       <nav className="tabs" aria-label="Hoofdmenu" style={{ gridTemplateColumns: `repeat(${TABS.length}, 1fr)` }}>
@@ -159,7 +164,10 @@ export default function App() {
           const active = route === r || (r === 'menu' && route === 'welcome')
           return (
             <a key={r} href={`#/${r}`} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}>
-              <span className="pillbg"><Icon active={active} /></span>{label}
+              <span className="pillbg"><Icon active={active} />
+                {r === 'messages' && inbox.unread > 0 && route !== 'messages' &&
+                  <span className="tab-count" aria-label={`${inbox.unread} nieuw`}>{inbox.unread > 9 ? '9+' : inbox.unread}</span>}
+              </span>{label}
             </a>
           )
         })}

@@ -455,14 +455,15 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
 
-/* notifications bell (Inbox.tsx) */
-.icon-btn.bell { position: relative; flex: none; box-shadow: none; background: var(--card); }
-.bell-count {
-  position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+/* Meldingen (Messages.tsx) and the red number on its tab */
+.tabs a .pillbg { position: relative; }
+.tab-count {
+  position: absolute; top: -4px; right: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
   background: #e5372c; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
 }
 .inbox { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.inbox button {
-  width: 100%; text-align: left; display: grid; gap: 4px; padding: 12px 14px; border: 0; border-radius: var(--radius-card);
-  background: var(--card); color: inherit; font: inherit; cursor: pointer; box-shadow: var(--shadow-card, none);
+.inbox a {
+  display: grid; gap: 4px; padding: 14px 16px; border-radius: var(--radius-card); border-left: 4px solid transparent;
+  background: var(--card); color: inherit; text-decoration: none; box-shadow: var(--shadow-card);
 }
+.inbox a.new { border-left-color: var(--green-700); }
