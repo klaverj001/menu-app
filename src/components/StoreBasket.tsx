@@ -145,16 +145,18 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
       )}
       {step === 'confirm' && (
         <Sheet label="Besteld?" onClose={() => setStep(null)}>
-          <h2>Staat alles bij {name}?</h2>
-          {store === 'ah'
-            ? <p className="muted">De producten staan nu in je AH-mandje. Voeg daar toe wat je nog extra wilt, kies een bezorgmoment voor {fmtLong(day)} en bestel.</p>
-            : <p className="muted">De producten staan nu in je Picnic-mandje. Open de Picnic-app, voeg toe wat je nog extra wilt, kies een bezorgmoment voor {fmtLong(day)} en bestel.</p>}
-          {store === 'picnic' && <a className="btn block" href={PICNIC_APP}>Open de Picnic-app</a>}
-          <button className="btn order block" onClick={() => setOrdered(true)}>Ik heb besteld</button>
-          {store === 'ah' && <>
-            <button className="btn ghost block" onClick={() => window.open(ahBasketLink(kept), '_blank', 'noopener')}>AH opnieuw openen</button>
-            <button className="btn ghost block" onClick={() => { setAhReady(false); setStep('guide') }}>Het lukte niet</button>
-          </>}
+          <div className="body top">
+            <h2>Staat alles bij {name}?</h2>
+            {store === 'ah'
+              ? <p className="muted">De producten staan nu in je AH-mandje. Voeg daar toe wat je nog extra wilt, kies een bezorgmoment voor {fmtLong(day)} en bestel.</p>
+              : <p className="muted">De producten staan nu in je Picnic-mandje. Open de Picnic-app, voeg toe wat je nog extra wilt, kies een bezorgmoment voor {fmtLong(day)} en bestel.</p>}
+            {store === 'picnic' && <a className="btn block" href={PICNIC_APP}>Open de Picnic-app</a>}
+            <button className="btn order block" onClick={() => setOrdered(true)}>Ik heb besteld</button>
+            {store === 'ah' && <>
+              <button className="btn ghost block" onClick={() => window.open(ahBasketLink(kept), '_blank', 'noopener')}>AH opnieuw openen</button>
+              <button className="btn ghost block" onClick={() => { setAhReady(false); setStep('guide') }}>Het lukte niet</button>
+            </>}
+          </div>
         </Sheet>
       )}
       <Toast msg={toast} onDone={clearToast} />
@@ -165,7 +167,6 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
 function ProductRow({ l, day, locked, onChange }: { l: DeliveryLine; day: string; locked: boolean; onChange: (n: number) => void }) {
   const p = l.product
   const deal = activeDeal(p, day)
-  const forOther = l.for_item && !l.for_item.includes(' | ') && !p.name.toLowerCase().includes(l.for_item.toLowerCase())
   return (
     <div className="basket-row">
       {p.image ? <img src={p.image} alt="" loading="lazy" /> : <span className="noimg" />}
@@ -175,7 +176,6 @@ function ProductRow({ l, day, locked, onChange }: { l: DeliveryLine; day: string
           {p.unit}{p.unit && ' · '}
           {deal?.was != null && <><s>{euros(deal.was)}</s> </>}
           <b className={deal ? 'deal' : ''}>{euros(priceToday(p, day))}</b>
-          {forOther && <> · voor {l.for_item}</>}
         </span>
         {deal && <span className="pill order bonus">Bonus · {deal.text}</span>}
       </span>
@@ -209,14 +209,15 @@ function MissingList({ store, items }: { store: Store; items: string[] }) {
 /** The first time on this phone: an AH account and being logged in are needed, the AH app is not. */
 function AhFirstTime({ onDone }: { onDone: () => void }) {
   return (
-    <div className="ah-guide">
-      <h2>Zo bestel je bij {STORE_NAME.ah}</h2>
-      <ol>
-        <li><b>Een gratis AH-account.</b> Nog geen account? Op de inlogpagina van AH kun je er een maken.
-          <a className="btn ghost small" href={AH_LOGIN} target="_blank" rel="noopener">Inloggen of account maken</a></li>
-        <li><b>Ingelogd op deze telefoon.</b> Log in op ah.nl in je browser, of in de AH-app. Dan komen de producten in jouw mandje.</li>
-        <li><b>De AH-app is handig, maar niet nodig.</b> Bestellen kan ook gewoon op de website.
-          <a className="btn ghost small" href={AH_APP} target="_blank" rel="noopener">AH-app downloaden</a></li>
+    <div className="body top">
+      <h2>Bestellen bij Albert Heijn</h2>
+      <p className="muted">De producten gaan naar je eigen AH-mandje. Zo werkt het:</p>
+      <ol className="steps">
+        <li><div><b>Log in bij AH</b> op deze telefoon, in de AH-app of op ah.nl. Nog geen account? Die maak je daar gratis aan.
+          <a className="btn ghost small" href={AH_LOGIN} target="_blank" rel="noopener">Inloggen bij AH</a></div></li>
+        <li><div><b>De AH-app hoeft niet.</b> Bestellen kan ook op de website.
+          <a className="btn ghost small" href={AH_APP} target="_blank" rel="noopener">AH-app downloaden</a></div></li>
+        <li><div><b>Tik op verder.</b> Je mandje opent bij AH. Kies daar een bezorgmoment en bestel.</div></li>
       </ol>
       <button className="btn order block" onClick={onDone}>Ik ben ingelogd, verder naar AH</button>
     </div>
