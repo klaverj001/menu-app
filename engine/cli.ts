@@ -4,7 +4,9 @@
 //   node C:/Users/Jimmy/Documents/menu-app/engine/cli.ts <command> [args]
 //
 // Commands (output is JSON unless stated):
-//   households                              all households + profile age, open notes, Picnic link
+//   households                              approved households + profile age, open notes, Picnic link
+//   pending                                 households waiting for approval (Claude does nothing for them)
+//   approve <hh> [note]                     let Claude plan for a household (Jimmy decides who)
 //   profile <hh>                            answers + profile_md
 //   profile-md <hh> <file.md>               store the planner's working profile
 //   notes <hh>                              open notes
@@ -67,7 +69,8 @@ async function must<T>(p: PromiseLike<{ data: T; error: { message: string } | nu
 async function main() {
   switch (cmd) {
     case 'households': {
-      const hs = await must(db.from('households').select('id, name, picnic_linked, deliveries, created_at'))
+      const ok = new Set((await must(db.from('planner_access').select('household_id'))).map((r) => r.household_id))
+      const hs = (await must(db.from('households').select('id, name, picnic_linked, deliveries, created_at'))).filter((h) => ok.has(h.id))
       const profiles = await must(db.from('profiles').select('household_id, updated_at, profile_md'))
       const notes = await must(db.from('notes').select('household_id').eq('status', 'open'))
       const plans = await must(db.from('plans').select('household_id, ends_on').neq('status', 'archived'))
@@ -79,6 +82,17 @@ async function main() {
       }))
       break
     }
+    case 'pending': {
+      const ok = new Set((await must(db.from('planner_access').select('household_id'))).map((r) => r.household_id))
+      const hs = await must(db.from('households').select('id, name, created_at'))
+      const members = await must(db.from('household_members').select('household_id, display_name'))
+      out(hs.filter((h) => !ok.has(h.id)).map((h) => ({ ...h, members: members.filter((m) => m.household_id === h.id).map((m) => m.display_name) })))
+      break
+    }
+    case 'approve':
+      await must(db.from('planner_access').upsert({ household_id: args[0], note: args.slice(1).join(' ') || null }).select('household_id'))
+      out({ ok: true })
+      break
     case 'profile':
       out(await must(db.from('profiles').select('*').eq('household_id', args[0]).single()))
       break
