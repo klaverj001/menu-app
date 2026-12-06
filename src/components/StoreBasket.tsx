@@ -1,7 +1,9 @@
 // The basket of one delivery at the household's store: what the planner picked for the meals that delivery
 // covers. Take off what you still have at home, then Bestellen puts the rest in the store's own basket;
 // extras, the delivery slot and paying happen in the store's app. Afterwards "Ik heb besteld" marks the
-// delivery ordered.
+// delivery ordered. The app can't see the store account, so it asks: from Bestellen until that answer (also
+// after closing the app) a question stays on top, and coming back from the store's app opens it. Once ordered,
+// the list folds away into a done card.
 // Albert Heijn: AH's public "add to basket" link, for whoever is logged in at AH on this phone (the app can't
 // see that, so a short guide asks first). Picnic: through the linked Picnic account, so Bestellen stays
 // blocked until Picnic is linked under Huishouden.
@@ -15,7 +17,7 @@ import {
   AH_APP, AH_LOGIN, STORE_NAME, activeDeal, ahBasketLink, ahReady, ahSearch, basketCount, basketTotal, loadDeliveryItems,
   markOrdered, priceToday, setAhReady, setItemCount, type DeliveryLine, type Store,
 } from '../lib/shop'
-import { CloseIcon, PlusIcon } from './Icons'
+import { CheckIcon, CloseIcon, PlusIcon } from './Icons'
 import { Sheet, Toast, type ToastMsg } from './ui'
 
 type Props = { delivery: Delivery; store: Store; householdId: string; picnicLinked: boolean }
@@ -31,6 +33,20 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
   const day = delivery.delivers_on
   const ordered = delivery.status === 'ordered'
   const name = STORE_NAME[store]
+  // Bestellen went out on this phone and nobody said yet whether the order went through.
+  const sentKey = `sent-${id}-${store}`
+  const [sent, setSentState] = useState(() => localStorage.getItem(sentKey) === '1')
+  const setSent = useCallback((on: boolean) => {
+    if (on) localStorage.setItem(sentKey, '1'); else localStorage.removeItem(sentKey)
+    setSentState(on)
+  }, [sentKey])
+  const asking = sent && !ordered
+  useEffect(() => {
+    if (!asking) return
+    const back = () => { if (document.visibilityState === 'visible') setStep('confirm') }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [asking])
 
   const load = useCallback(() => {
     loadDeliveryItems(id, store).then((l) => { setLines(l); setError(null) }).catch((e) => setError(friendly(e)))
@@ -51,6 +67,7 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
 
   async function setOrdered(on: boolean) {
     setStep(null)
+    setSent(false)
     try {
       await markOrdered(id, on)
       if (on) setToast({ text: `Besteld voor ${fmtLong(day)}`, undo: () => { setOrdered(false) } })
@@ -61,11 +78,12 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
     if (store === 'ah') {
       if (!ahReady()) { setStep('guide'); return }
       window.open(ahBasketLink(lines ?? []), '_blank', 'noopener')
+      setSent(true)
       setStep('confirm')
       return
     }
     setSending(true)
-    try { await picnic.send(householdId, id); setStep('confirm') }
+    try { await picnic.send(householdId, id); setSent(true); setStep('confirm') }
     catch (e) { setToast({ text: friendly(e, PICNIC_ERRORS) }) }
     finally { setSending(false) }
   }
@@ -96,20 +114,40 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
   const missing = delivery.shopping.filter((s) => !covered.has(s.item.toLowerCase()))
   const blocked = store === 'picnic' && !picnicLinked
 
+  if (ordered) {
+    return (
+      <>{head}
+        <div className="card done-card">
+          <span className="done-check"><CheckIcon /></span>
+          <h3>Besteld bij {name}</h3>
+          <p className="small muted">{basketCount(kept)} producten · {euros(basketTotal(kept, day))} · bezorging {fmtLong(day)}</p>
+          <button className="btn ghost small" onClick={() => setOrdered(false)}>Toch niet besteld</button>
+        </div>
+        <details className="card flush ordered">
+          <summary className="list-row"><span className="grow"><b>Wat je bestelde</b></span><span className="small muted">Tik om te zien</span></summary>
+          <div className="basket">{kept.map((l) => <ProductRow key={l.product.id} l={l} day={day} />)}</div>
+        </details>
+      </>
+    )
+  }
+
   return (
     <>
       {head}
-      {ordered && (
-        <div className="card ordered-note">
-          <b>Besteld bij {name}</b>
-          <p className="small muted">Klopt dat niet? Dan kun je het nog terugzetten.</p>
-          <button className="btn ghost small" onClick={() => setOrdered(false)}>Nog niet besteld</button>
+      {asking && (
+        <div className="card ask-ordered">
+          <b>Heb je besteld bij {name}?</b>
+          <p className="small muted">Dan halen we dit mandje hier weg.</p>
+          <div className="row">
+            <button className="btn order small" onClick={() => setOrdered(true)}>Ja, besteld</button>
+            <button className="btn ghost small" onClick={() => setSent(false)}>Nog niet</button>
+          </div>
         </div>
       )}
       <section className="card flush">
         <div className="list-head"><h3>{basketCount(kept)} producten</h3><span className="small muted">Haal weg wat je nog in huis hebt</span></div>
         <div className="basket">
-          {kept.map((l) => <ProductRow key={l.product.id} l={l} day={day} locked={ordered} onChange={(n) => change(l, n)} />)}
+          {kept.map((l) => <ProductRow key={l.product.id} l={l} day={day} onChange={(n) => change(l, n)} />)}
         </div>
       </section>
       {removed.length > 0 && (
@@ -118,14 +156,14 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
           {removed.map((l) => (
             <div key={l.product.id} className="list-row">
               <span className="grow">{l.product.name}</span>
-              {!ordered && <button className="btn ghost small" onClick={() => change(l, l.planned)}>Terugzetten</button>}
+              <button className="btn ghost small" onClick={() => change(l, l.planned)}>Terugzetten</button>
             </div>
           ))}
         </section>
       )}
       {missing.length > 0 && <MissingList store={store} items={missing.map((s) => s.item)} />}
 
-      {!ordered && kept.length > 0 && (
+      {kept.length > 0 && (
         <div className="order-bar">
           {blocked
             ? <>
@@ -164,7 +202,8 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
   )
 }
 
-function ProductRow({ l, day, locked, onChange }: { l: DeliveryLine; day: string; locked: boolean; onChange: (n: number) => void }) {
+/** One product; without onChange it is read-only (an ordered basket). */
+function ProductRow({ l, day, onChange }: { l: DeliveryLine; day: string; onChange?: (n: number) => void }) {
   const p = l.product
   const deal = activeDeal(p, day)
   return (
@@ -179,7 +218,7 @@ function ProductRow({ l, day, locked, onChange }: { l: DeliveryLine; day: string
         </span>
         {deal && <span className="pill order bonus">Bonus · {deal.text}</span>}
       </span>
-      {locked
+      {!onChange
         ? <span className="n small muted">{l.count}×</span>
         : <span className="stepper">
             <button aria-label={l.count > 1 ? `Eén ${p.name} minder` : `${p.name} van de lijst`} onClick={() => onChange(l.count - 1)}>{l.count > 1 ? '−' : <CloseIcon />}</button>

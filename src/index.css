@@ -408,8 +408,13 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 .delivery-head { margin: 4px 4px 12px; }
 .delivery-head h2 { margin: 0; }
 .delivery-head p { margin: 2px 0 0; }
-.ordered-note { display: grid; gap: 6px; justify-items: start; }
-.ordered-note p { margin: 0; }
+.done-card { display: grid; gap: 6px; justify-items: center; text-align: center; padding-top: 24px; padding-bottom: 20px; }
+.done-card h3, .done-card p { margin: 0; }
+.done-check { width: 48px; height: 48px; border-radius: 99px; background: var(--green-100); color: var(--green-900); display: grid; place-items: center; margin-bottom: 4px; }
+.done-check svg { width: 26px; height: 26px; }
+.ask-ordered { display: grid; gap: 6px; justify-items: start; border: 2px solid var(--order); }
+.ask-ordered p { margin: 0; }
+.ask-ordered .row { margin-top: 4px; }
 .delivery-card { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
 .delivery-card .grow { flex: 1; min-width: 0; }
 .delivery-card.done { opacity: 0.8; }
