@@ -29,3 +29,4 @@ dist-ssr
 !.env.example
 supabase/.temp
 tools/icon-gen/
+engine/.app-check.lock

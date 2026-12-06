@@ -45,10 +45,15 @@
 //   delivery-items <delivery-id>            what is in that basket now (count 0 = taken off by the household)
 //   link-picnic <hh> <token-file>           store a Picnic token for a household (engine only)
 //   picnic-token <hh>                       print a household's Picnic token (for the Python cart scripts)
+//   todo                                    one quick check: sends due order reminders (remind), then lists open notes,
+//                                           empty baskets, profiles to read and first menus
+//                                           (nothing_to_do: true = stop; busy: an earlier run still holds the work)
+//   done                                    the app check is finished: release its hold on the work
+//   remind                                  order reminders (no AI, from 10:00, once per delivery): deliveries in 2 days
 //   files [sub/folder] [--find text]        list files under C:/Users/Jimmy/Documents/meal-planner (scheduled runs
 //                                           can't use ls/Glob/Grep without a prompt); --find: lines containing text
 
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
@@ -91,6 +96,72 @@ async function must<T>(p: PromiseLike<{ data: T; error: { message: string } | nu
 }
 
 type Line = { product_id: string; count: number; for_item?: string | null }
+
+const KLAVER_HAYDEN = '5422091d-037e-4dcf-8454-cca553ce0337'
+const LOCK_MS = 60 * 60_000   // an app-check run holding the work for longer than this is considered dead
+
+/** Households the planner may plan for. */
+async function approved(): Promise<string[]> {
+  return (await must(db.from('planner_access').select('household_id'))).map((r) => r.household_id)
+}
+
+/** Web push to every phone of a household; dead subscriptions are removed. */
+async function push(hh: string, title: string, body: string, o: { tag?: string; url?: string; urgent?: boolean } = {}) {
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) fail('engine/.env needs VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY')
+  webpush.setVapidDetails(env.VAPID_SUBJECT ?? 'mailto:menu-app@example.invalid', env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY)
+  const payload = JSON.stringify({ title, body, tag: o.tag, url: o.url ?? '#/', urgent: !!o.urgent })
+  const subs = await must(db.from('push_subscriptions').select('*').eq('household_id', hh))
+  let sent = 0, removed = 0
+  for (const s of subs) {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 24, urgency: o.urgent ? 'high' : 'normal' })
+      sent++
+    } catch (e) {
+      const code = (e as { statusCode?: number }).statusCode
+      if (code === 404 || code === 410) { await db.from('push_subscriptions').delete().eq('id', s.id); removed++ }
+      else console.error(`push failed (${code}): ${(e as Error).message}`)
+    }
+  }
+  return { phones: subs.length, sent, removed }
+}
+
+/** Order reminders without AI, from 10:00 local time: once per delivery that comes in 2 days, is not ordered,
+ *  and has a basket at the household's store. Returns how many went out. */
+async function remindDue() {
+  if (new Date().getHours() < 10) return 0
+  const local = (ms: number) => new Date(ms).toLocaleDateString('sv-SE')   // YYYY-MM-DD on this PC
+  const day = local(Date.now() + 2 * 864e5)
+  const ok = await approved()
+  const hs = await must(db.from('households').select('id, store').in('id', ok).not('store', 'is', null))
+  const ds = await must(db.from('deliveries').select('id, household_id, totals').eq('delivers_on', day).is('reminded_at', null)
+    .in('household_id', hs.map((h) => h.id)).not('status', 'in', '(ordered,skipped)'))
+  const weekday = new Date(day + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long' })
+  let reminded = 0
+  for (const d of ds) {
+    const store = hs.find((h) => h.id === d.household_id)!.store as 'ah' | 'picnic'
+    const t = (d.totals as Record<string, { items: number; total: number }> | null)?.[store]
+    if (!t?.items) continue
+    await push(d.household_id, `Bestel je boodschappen voor ${weekday}`, `${t.items} producten, €${(t.total / 100).toFixed(2).replace('.', ',')}`,
+      { tag: 'order', url: '#/shopping', urgent: true })
+    await must(db.from('deliveries').update({ reminded_at: new Date().toISOString() }).eq('id', d.id).select('id'))
+    reminded++
+  }
+  return reminded
+}
+
+/** Deliveries still to order with an empty basket for a store (`empty`), so switching store always finds one. */
+async function toFill() {
+  const ok = await approved()
+  const today = new Date().toISOString().slice(0, 10)
+  const ds = await must(db.from('deliveries').select('id, household_id, delivers_on, covers_from, covers_to, shopping')
+    .in('household_id', ok).gte('delivers_on', today).not('status', 'in', '(ordered,skipped)').order('delivers_on'))
+  const items = await must(db.from('delivery_items').select('delivery_id, store').in('delivery_id', ds.map((d) => d.id)))
+  const hs = await must(db.from('households').select('id, store').in('id', ok))
+  return ds.filter((d) => (d.shopping ?? []).length).map((d) => ({
+    ...d, store: hs.find((h) => h.id === d.household_id)?.store ?? null,
+    empty: ['ah', 'picnic'].filter((st) => !items.some((x) => x.delivery_id === d.id && x.store === st)),
+  })).filter((d) => d.empty.length)
+}
 
 /** Replaces one store's basket of a delivery and stores its totals (Bonus as on delivery day). */
 async function fillDelivery(id: string, store: 'ah' | 'picnic', lines: Line[]) {
@@ -259,25 +330,42 @@ async function main() {
       break
     }
     case 'push': {
-      if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) fail('engine/.env needs VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY')
-      webpush.setVapidDetails(env.VAPID_SUBJECT ?? 'mailto:menu-app@example.invalid', env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY)
       const [hh, title, body] = args
-      const payload = JSON.stringify({ title, body, tag: flag('tag'), url: flag('url') ?? '#/', urgent: args.includes('--urgent') })
-      const subs = await must(db.from('push_subscriptions').select('*').eq('household_id', hh))
-      let sent = 0, removed = 0
-      for (const s of subs) {
-        try {
-          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 24, urgency: args.includes('--urgent') ? 'high' : 'normal' })
-          sent++
-        } catch (e) {
-          const code = (e as { statusCode?: number }).statusCode
-          if (code === 404 || code === 410) { await db.from('push_subscriptions').delete().eq('id', s.id); removed++ }
-          else console.error(`push failed (${code}): ${(e as Error).message}`)
-        }
-      }
-      out({ phones: subs.length, sent, removed })
+      out(await push(hh, title, body, { tag: flag('tag'), url: flag('url'), urgent: args.includes('--urgent') }))
       break
     }
+    case 'todo': {   // the app check's first (and usually only) call: is there anything for the AI to do?
+      const ok = await approved()
+      const hs = await must(db.from('households').select('id, name').in('id', ok))
+      const name = (id: string) => hs.find((h) => h.id === id)?.name ?? id
+      const notes = await must(db.from('notes').select('household_id').eq('status', 'open').in('household_id', ok))
+      const profiles = await must(db.from('profiles').select('household_id, updated_at, reviewed_at, answers').in('household_id', ok))
+      const plans = await must(db.from('plans').select('household_id').neq('status', 'archived').in('household_id', ok))
+      const done = (p: { answers: unknown }) => !!(p.answers as { completed_at?: string })?.completed_at
+      const todo = {
+        notes: [...new Set(notes.map((n) => n.household_id))].map((id) => ({ id, name: name(id), open: notes.filter((n) => n.household_id === id).length })),
+        to_fill: (await toFill()).map((d) => ({ delivery_id: d.id, household_id: d.household_id, name: name(d.household_id), delivers_on: d.delivers_on, empty: d.empty })),
+        to_review: profiles.filter((p) => done(p) && (!p.reviewed_at || p.updated_at > p.reviewed_at)).map((p) => ({ id: p.household_id, name: name(p.household_id) })),
+        first_menu: profiles.filter((p) => p.household_id !== KLAVER_HAYDEN && done(p) && p.reviewed_at && !plans.some((x) => x.household_id === p.household_id))
+          .map((p) => ({ id: p.household_id, name: name(p.household_id) })),
+      }
+      const reminded = await remindDue()
+      const nothing = Object.values(todo).every((l) => !l.length)
+      // The app check runs every 10 minutes: an earlier run that is still working owns the work.
+      const lock = join(here, '.app-check.lock')
+      const since = existsSync(lock) ? Number(readFileSync(lock, 'utf8')) || 0 : 0
+      if (!nothing && Date.now() - since < LOCK_MS) { out({ reminded, busy: true, nothing_to_do: true }); break }
+      if (!nothing) writeFileSync(lock, String(Date.now()))
+      out({ reminded, ...todo, nothing_to_do: nothing })
+      break
+    }
+    case 'done':   // the app check finished its work: the next run may take new work
+      rmSync(join(here, '.app-check.lock'), { force: true })
+      out({ ok: true })
+      break
+    case 'remind':
+      out({ reminded: await remindDue() })
+      break
     case 'ah-search': {
       const res: Record<string, unknown[]> = {}
       for (const q of args) {
@@ -317,19 +405,9 @@ async function main() {
       out({ ...(await fillDelivery(args[0], 'picnic', lines.filter((l) => l.product_id) as Line[])), not_found: missing })
       break
     }
-    case 'to-fill': {   // per delivery still to order: the stores whose basket is empty
-      const ok = (await must(db.from('planner_access').select('household_id'))).map((r) => r.household_id)
-      const today = new Date().toISOString().slice(0, 10)
-      const ds = await must(db.from('deliveries').select('id, household_id, delivers_on, covers_from, covers_to, shopping')
-        .in('household_id', ok).gte('delivers_on', today).not('status', 'in', '(ordered,skipped)').order('delivers_on'))
-      const items = await must(db.from('delivery_items').select('delivery_id, store').in('delivery_id', ds.map((d) => d.id)))
-      const hs = await must(db.from('households').select('id, store').in('id', ok))
-      out(ds.filter((d) => (d.shopping ?? []).length).map((d) => ({
-        ...d, store: hs.find((h) => h.id === d.household_id)?.store ?? null,
-        empty: ['ah', 'picnic'].filter((st) => !items.some((x) => x.delivery_id === d.id && x.store === st)),
-      })).filter((d) => d.empty.length))
+    case 'to-fill':   // per delivery still to order: the stores whose basket is empty
+      out(await toFill())
       break
-    }
     case 'files': {   // read-only, and only inside the meal-planner folder
       const root = resolve('C:/Users/Jimmy/Documents/meal-planner')
       const sub = args[0] && !args[0].startsWith('--') ? args[0] : '.'
