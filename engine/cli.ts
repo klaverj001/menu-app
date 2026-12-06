@@ -116,6 +116,9 @@ async function push(hh: string, title: string, body: string, o: { tag?: string; 
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) fail('engine/.env needs VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY')
   webpush.setVapidDetails(env.VAPID_SUBJECT ?? 'mailto:menu-app@example.invalid', env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY)
   const payload = JSON.stringify({ title, body, tag: o.tag, url: o.url ?? '#/', urgent: !!o.urgent })
+  // Kept for the app's bell too (messages), so a notification can be read back after it is gone from the phone.
+  await must(db.from('messages').insert({ household_id: hh, title, body, url: o.url ?? '#/' }).select('id'))
+  await must(db.from('messages').delete().eq('household_id', hh).lt('created_at', new Date(Date.now() - 30 * 864e5).toISOString()).select('id'))
   const subs = await must(db.from('push_subscriptions').select('*').eq('household_id', hh))
   let sent = 0, removed = 0
   for (const s of subs) {

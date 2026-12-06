@@ -40,3 +40,7 @@ export const EyeIcon = ({ off }: { off?: boolean }) => (
 )
 export const PeopleSmallIcon = () => <Svg><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></Svg>
 export const PlusIcon = () => <Svg><path d="M12 5v14M5 12h14" /></Svg>
+/** Bell: Lucide "bell" (ISC License, Copyright (c) Lucide Contributors, https://lucide.dev). */
+export const BellIcon = () => (
+  <Svg><path d="M10.27 21a2 2 0 0 0 3.46 0" /><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33" /></Svg>
+)

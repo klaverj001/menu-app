@@ -1,3 +1,4 @@
+import Inbox from '../components/Inbox'
 import { useCallback, useEffect, useState } from 'react'
 import type { HouseholdData } from '../lib/data'
 import type { Member } from '../lib/types'
@@ -18,7 +19,7 @@ export default function HouseholdScreen({ data, me, onChange }: { data: Househol
   const clearToast = useCallback(() => setToast(null), [])
   return (
     <>
-      <header className="topbar"><h1>Huishouden</h1><span className="sub">{data.household.name}</span></header>
+      <header className="topbar"><span><h1>Huishouden</h1><span className="sub">{data.household.name}</span></span><Inbox householdId={data.household.id} /></header>
       <People data={data} me={me} onChange={onChange} toast={setToast} />
       <ProfileCard householdId={data.household.id} userId={me.user_id} isOwner={me.role === 'owner'} />
       <Notifications householdId={data.household.id} />

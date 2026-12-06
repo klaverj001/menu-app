@@ -454,3 +454,15 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 .spinner { width: 36px; height: 36px; border-radius: 50%; border: 3px solid var(--green-100, #dcefe2); border-top-color: var(--green-700, #2f7a4a); animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
+/* notifications bell (Inbox.tsx) */
+.icon-btn.bell { position: relative; flex: none; box-shadow: none; background: var(--card); }
+.bell-count {
+  position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: #e5372c; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+.inbox { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.inbox button {
+  width: 100%; text-align: left; display: grid; gap: 4px; padding: 12px 14px; border: 0; border-radius: var(--radius-card);
+  background: var(--card); color: inherit; font: inherit; cursor: pointer; box-shadow: var(--shadow-card, none);
+}

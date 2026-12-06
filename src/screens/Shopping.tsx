@@ -1,3 +1,4 @@
+import Inbox from '../components/Inbox'
 import { useState } from 'react'
 import type { HouseholdData } from '../lib/data'
 import type { Delivery } from '../lib/types'
@@ -13,7 +14,7 @@ export default function Shopping({ data, isOwner, onChange }: { data: HouseholdD
   const upcoming = data.deliveries.filter((d) => d.delivers_on >= today && d.status !== 'skipped')
   const { store, id, picnic_linked } = data.household
   return (
-    <Deliveries upcoming={upcoming} doneLabel={store ? 'besteld' : 'gedaan'}
+    <Deliveries householdId={id} upcoming={upcoming} doneLabel={store ? 'besteld' : 'gedaan'}
       working={!!data.status && data.status.state === 'planning' && Date.now() - Date.parse(data.status.updated_at) < 3600_000}
       top={<StoreSwitch householdId={id} store={store} picnicLinked={picnic_linked} isOwner={isOwner} onChange={onChange} />}
       render={(d) => store
@@ -23,13 +24,13 @@ export default function Shopping({ data, isOwner, onChange }: { data: HouseholdD
 }
 
 /** A tab per coming delivery; it opens on the one from the menu link, else the first one still to do. */
-function Deliveries({ upcoming, top, doneLabel, working, render }: { upcoming: Delivery[]; top: React.ReactNode; doneLabel: string; working: boolean; render: (d: Delivery) => React.ReactNode }) {
+function Deliveries({ householdId, upcoming, top, doneLabel, working, render }: { householdId: string; upcoming: Delivery[]; top: React.ReactNode; doneLabel: string; working: boolean; render: (d: Delivery) => React.ReactNode }) {
   const asked = new URLSearchParams(location.hash.split('?')[1] ?? '').get('d')
   const [pick, setPick] = useState<string | null>(asked)
   const current = upcoming.find((d) => d.id === pick) ?? upcoming.find((d) => d.status !== 'ordered') ?? upcoming[0]
   return (
     <>
-      <header className="topbar"><h1>Winkelmandje</h1></header>
+      <header className="topbar"><h1>Winkelmandje</h1><Inbox householdId={householdId} /></header>
       {top}
       {upcoming.length > 1 && !working && (
         <div className="shelves" role="tablist" aria-label="Boodschappendagen">
