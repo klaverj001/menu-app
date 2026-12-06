@@ -27,7 +27,7 @@ export function NewMenuBanner({ notes }: { notes: Note[] }) {
   )
 }
 
-/** The ask (end of the menu); hidden while a new menu is being made. */
+/** The ask (top of the menu); hidden while a new menu is being made. */
 export default function NewMenu({ plan, notes, toast }: { plan: Plan; notes: Note[]; toast: (t: ToastMsg) => void }) {
   const [state, setState] = useState<State | null>(null)
   const [asking, setAsking] = useState(false)
@@ -56,11 +56,9 @@ export default function NewMenu({ plan, notes, toast }: { plan: Plan; notes: Not
   return (
     <>
       <div className="card new-menu">
-        <p className="muted">Niet blij met dit menu?</p>
-        {state.left > 0
-          ? <button className="btn secondary" onClick={() => setAsking(true)}>Ander menu</button>
-          : <p className="small muted">Je hebt al 3 keer een ander menu gevraagd. Wissel losse gerechten met het wisselicoon.</p>}
-        {state.left > 0 && <p className="small muted">Nog {state.left} keer voor deze periode</p>}
+        <span className="grow">Niet blij met dit menu?<br />
+          <span className="small muted">{state.left > 0 ? `Vraag een ander menu. Nog ${state.left} keer deze periode.` : 'Je vroeg al 3 keer een ander menu. Wissel losse gerechten met het wisselicoon.'}</span></span>
+        {state.left > 0 && <button className="btn secondary small" onClick={() => setAsking(true)}>Ander menu</button>}
       </div>
       {asking && (
         <Sheet label="Ander menu" onClose={() => setAsking(false)}>

@@ -85,6 +85,7 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
       </header>
       <StatusBanner data={data} />
       <NewMenuBanner notes={data.notes} />
+      {plan && weeks.length > 0 && <NewMenu plan={plan} notes={data.notes} toast={setToast} />}
       <InstallHint />
 
       {weeks.length === 0 && (
@@ -131,8 +132,6 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
           })}
         </section>
       ))}
-
-      {plan && weeks.length > 0 && <NewMenu plan={plan} notes={data.notes} toast={setToast} />}
 
       {data.days.some((d) => d.day < today) && (
         <button className="btn ghost small" style={{ justifySelf: 'center' }} onClick={() => setShowPast(!showPast)}>

@@ -100,7 +100,6 @@ async function must<T>(p: PromiseLike<{ data: T; error: { message: string } | nu
 
 type Line = { product_id: string; count: number; for_item?: string | null }
 
-const KLAVER_HAYDEN = '5422091d-037e-4dcf-8454-cca553ce0337'
 /** Ordering online: a delivery has to be ordered at least this many days ahead (also the rule for "Ander menu",
  *  see new_menu_state in the database). */
 const ORDER_LEAD_DAYS = 2
@@ -446,7 +445,7 @@ async function main() {
         to_fill: (await toFill()).map((d) => ({ delivery_id: d.id, household_id: d.household_id, name: name(d.household_id), delivers_on: d.delivers_on, empty: d.empty })),
         to_review: profiles.filter((p) => done(p) && (!p.reviewed_at || p.updated_at > p.reviewed_at)).map((p) => ({ id: p.household_id, name: name(p.household_id) })),
         missed: await missedOrders(),
-        first_menu: profiles.filter((p) => p.household_id !== KLAVER_HAYDEN && done(p) && p.reviewed_at && !plans.some((x) => x.household_id === p.household_id))
+        first_menu: profiles.filter((p) => done(p) && p.reviewed_at && !plans.some((x) => x.household_id === p.household_id))
           .map((p) => ({ id: p.household_id, name: name(p.household_id) })),
       }
       const reminded = await remindDue()
