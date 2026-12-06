@@ -75,29 +75,24 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
     } catch (e) { setToast({ text: friendly(e) }) }
   }
 
-  async function order() {
-    if (store === 'ah') {
-      if (!ahReady()) { setStep('guide'); return }
-      // Sent from this phone before: only the person can see what is in their AH basket now, so ask.
-      if (Object.keys(ahAlreadySent(id)).length) { setStep('again'); return }
-      toAh('all')
-      return
-    }
+  /** Picnic: the server puts the basket in the Picnic cart. (AH goes through the links below.) */
+  async function sendToPicnic() {
     setSending(true)
     try { await picnic.send(householdId, id); setSent(true); setStep('confirm') }
     catch (e) { setToast({ text: friendly(e, PICNIC_ERRORS) }) }
     finally { setSending(false) }
   }
 
-  /** AH's link can only add. 'new': what is new or more since the last time; 'all': the whole list; 'open': nothing. */
-  function toAh(mode: 'new' | 'all' | 'open') {
+  /** AH: the tapped link itself goes to AH. These are real links, not window.open: the AH app claims them
+   *  (ah.nl/mijnlijst/add-multiple is in AH's universal-link list), and a direct tap lets iOS open the app
+   *  without leaving an empty browser layer behind. This only does the bookkeeping for the tap.
+   *  'all': the whole list was sent; 'new': what was new or more; 'open': nothing, just the basket. */
+  function sentToAh(mode: 'new' | 'all' | 'open') {
     const list = lines ?? []
-    const add = mode === 'all' ? ahStillToAdd(id, list, true) : mode === 'new' ? ahStillToAdd(id, list) : []
     // Less than sent before (or taken off the list): that has to come out in the AH app.
     const sent = ahAlreadySent(id)
     setTooMany(mode === 'all' ? [] : list.filter((l) => (sent[l.product.id] ?? 0) > l.count).map((l) => `${sent[l.product.id] - l.count}× ${l.product.name}`))
-    window.open(add.length ? ahBasketLink(add) : AH_BASKET, '_blank', 'noopener')
-    setAhSent(id, list)
+    if (mode !== 'open') setAhSent(id, list)
     setSent(true)
     setStep('confirm')
   }
@@ -127,6 +122,12 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
   const covered = new Set(lines.flatMap((l) => (l.for_item ?? '').split(' | ').map((x) => x.toLowerCase())))
   const missing = delivery.shopping.filter((s) => !covered.has(s.item.toLowerCase()))
   const blocked = store === 'picnic' && !picnicLinked
+  // AH's link can only add: the whole list, or only what is new since this phone last sent it.
+  const newToAh = ahStillToAdd(id, lines)
+  const allLink = ahBasketLink(ahStillToAdd(id, lines, true))
+  const newLink = newToAh.length ? ahBasketLink(newToAh) : AH_BASKET
+  const sentBefore = Object.keys(ahAlreadySent(id)).length > 0
+  const label = sending ? `Mandje naar ${name}…` : `Bestellen bij ${name} · ${euros(basketTotal(kept, day))}`
 
   if (ordered) {
     return (
@@ -184,15 +185,19 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
                 <a className="btn order block" href="#/household">Koppel eerst Picnic om te bestellen</a>
                 <p className="small muted">Daarna zet Bestellen dit mandje in je Picnic-app.</p>
               </>
-            : <button className="btn order block" disabled={sending} onClick={order}>
-                {sending ? `Mandje naar ${name}…` : `Bestellen bij ${name} · ${euros(basketTotal(kept, day))}`}
-              </button>}
+            : store === 'picnic'
+              ? <button className="btn order block" disabled={sending} onClick={sendToPicnic}>{label}</button>
+              // AH: first time on this phone the guide, sent before a question (we can't see the AH basket),
+              // otherwise straight to AH.
+              : !ahReady() || sentBefore
+                ? <button className="btn order block" onClick={() => setStep(ahReady() ? 'again' : 'guide')}>{label}</button>
+                : <a className="btn order block" href={allLink} onClick={() => sentToAh('all')}>{label}</a>}
         </div>
       )}
 
       {step === 'guide' && (
         <Sheet label={`Bestellen bij ${name}`} onClose={() => setStep(null)}>
-          <AhFirstTime onDone={() => { setAhReady(true); setStep(null); order() }} />
+          <AhFirstTime link={allLink} onGo={() => { setAhReady(true); sentToAh('all') }} />
         </Sheet>
       )}
       {step === 'again' && (
@@ -200,10 +205,10 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
           <div className="body top">
             <h2>Je stuurde dit mandje al naar AH</h2>
             <p className="muted">De app kan je AH-mandje niet zien. Wat staat er nu in?</p>
-            {ahStillToAdd(id, lines).length > 0 && <button className="btn order block" onClick={() => toAh('new')}>Alleen wat er bij kwam</button>}
-            <button className="btn block" onClick={() => toAh('all')}>Alles opnieuw toevoegen</button>
+            {newToAh.length > 0 && <a className="btn order block" href={newLink} onClick={() => sentToAh('new')}>Alleen wat er bij kwam</a>}
+            <a className="btn block" href={allLink} onClick={() => sentToAh('all')}>Alles opnieuw toevoegen</a>
             <p className="small muted">Kies dit als je je AH-mandje hebt leeggemaakt of er dingen uit hebt gehaald.</p>
-            <a className="btn ghost block" href={AH_BASKET} target="_blank" rel="noopener" onClick={() => setStep('confirm')}>Alleen AH-mandje openen</a>
+            <a className="btn ghost block" href={AH_BASKET} onClick={() => sentToAh('open')}>Alleen AH-mandje openen</a>
           </div>
         </Sheet>
       )}
@@ -221,7 +226,7 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
             {store === 'picnic' && <a className="btn block" href={PICNIC_APP}>Open de Picnic-app</a>}
             <button className="btn order block" onClick={() => setOrdered(true)}>Ik heb besteld</button>
             {store === 'ah' && <>
-              <a className="btn ghost block" href={AH_BASKET} target="_blank" rel="noopener">AH-mandje openen</a>
+              <a className="btn ghost block" href={AH_BASKET}>AH-mandje openen</a>
               <button className="btn ghost block" onClick={() => { setAhSent(id, null); setAhReady(false); setStep('guide') }}>Het lukte niet</button>
             </>}
           </div>
@@ -276,7 +281,7 @@ function MissingList({ store, items }: { store: Store; items: string[] }) {
 }
 
 /** The first time on this phone: an AH account and being logged in are needed, the AH app is not. */
-function AhFirstTime({ onDone }: { onDone: () => void }) {
+function AhFirstTime({ link, onGo }: { link: string; onGo: () => void }) {
   return (
     <div className="body top">
       <h2>Bestellen bij Albert Heijn</h2>
@@ -288,7 +293,7 @@ function AhFirstTime({ onDone }: { onDone: () => void }) {
           <a className="btn ghost small" href={AH_APP} target="_blank" rel="noopener">AH-app downloaden</a></div></li>
         <li><div><b>Tik op verder.</b> Je mandje opent bij AH. Kies daar een bezorgmoment en bestel.</div></li>
       </ol>
-      <button className="btn order block" onClick={onDone}>Ik ben ingelogd, verder naar AH</button>
+      <a className="btn order block" href={link} onClick={onGo}>Ik ben ingelogd, verder naar AH</a>
     </div>
   )
 }
