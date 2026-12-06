@@ -33,9 +33,9 @@ export default function HouseholdScreen({ data, me, onChange }: { data: Househol
 }
 
 const STORES = [
-  { id: 'ah', label: 'Albert Heijn', text: 'De planner vult per bezorging een mandje met AH-producten (Bonus telt mee). Onder Winkelmandje zet Bestellen het in je eigen AH-mandje. Je hebt een gratis AH-account nodig, de AH-app is niet nodig.' },
-  { id: 'picnic', label: 'Picnic', text: 'De planner vult per bezorging een mandje met Picnic-producten. Onder Winkelmandje zet Bestellen het in jullie Picnic-app. Koppel daarvoor hieronder je Picnic-account.' },
-  { id: null, label: 'Geen winkel', text: 'Je krijgt een boodschappenlijst onder Winkelmandje.' },
+  { id: 'ah', label: 'Albert Heijn', text: 'Per bezorging staat er een mandje met AH-producten voor je klaar, met de Bonus al meegerekend. Met Bestellen gaat alles in één keer naar je eigen AH-mandje. Je hebt alleen een gratis AH-account nodig.' },
+  { id: 'picnic', label: 'Picnic', text: 'Per bezorging staat er een mandje met Picnic-producten voor je klaar. Met Bestellen gaat alles in één keer naar je Picnic-app. Koppel daarvoor hieronder je Picnic-account.' },
+  { id: null, label: 'Geen winkel', text: 'Je krijgt voor elke boodschappendag een boodschappenlijst in het Winkelmandje.' },
 ] as const
 
 function Groceries({ data, isOwner, onChange, toast }: { data: HouseholdData; isOwner: boolean; onChange: () => void; toast: (t: ToastMsg) => void }) {
