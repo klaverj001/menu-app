@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { friendly } from '../lib/errors'
 import {
-  ACTIVITY, APPLIANCES, AVOID, BREAKFAST, COOK_MINUTES, CUTTING, DAYS, DIET, DINNER, GOALS, LUNCH, WINDOWS,
-  label, labels, type Answers, type Option, type Person, type Taste,
+  ACTIVITY, APPLIANCES, AVOID, BREAKFAST, COOK_MINUTES, CUTTING, DAYS, DIET, DINNER, GOALS, LUNCH, SHOPS, WINDOWS,
+  label, labels, type Answers, type Option, type Person, type Shop, type Taste,
 } from '../lib/profile'
 import { shareInvite, initials } from '../screens/Household'
 import { BackIcon, CheckIcon, HeartIcon, PlusIcon, XIcon } from './Icons'
@@ -29,12 +29,17 @@ export default function ProfileWizard({ householdId, myName, myEmail, isOwner, s
   const [done, setDone] = useState<Invited[] | null>(null)
 
   useEffect(() => {
-    supabase.from('profiles').select('answers').eq('household_id', householdId).maybeSingle().then(({ data }) => {
+    Promise.all([
+      supabase.from('profiles').select('answers').eq('household_id', householdId).maybeSingle(),
+      supabase.from('households').select('store').eq('id', householdId).maybeSingle(),
+    ]).then(([{ data }, { data: h }]) => {
       const saved = (data?.answers ?? {}) as Partial<Answers>
+      // The household's store (Huishouden) wins; older answers only knew Picnic yes/no.
+      const store: Shop | undefined = h?.store ?? saved.store ?? (saved.picnic === undefined ? undefined : saved.picnic ? 'picnic' : 'self')
       // "me" is whoever is filling this in now: the person with my display name (added first if missing).
       let people = (saved.people ?? []).map((p) => ({ ...p, me: p.name === myName }))
       if (!people.some((p) => p.me)) people = [{ name: myName, me: true }, ...people]
-      setA({ appliances: ['Oven', 'Microwave'], ...saved, people })
+      setA({ appliances: ['Oven', 'Microwave'], ...saved, people, store })
     })
     supabase.from('recipes').select('slug, title, photo_path').not('photo_path', 'is', null).order('title').limit(300).then(({ data }) => {
       const seen = new Set<string>()
@@ -51,6 +56,14 @@ export default function ProfileWizard({ householdId, myName, myEmail, isOwner, s
     set({ [key]: list.includes(value) ? list.filter((x) => x !== value) : [...list, value] } as Partial<Answers>)
   }
   const num = (v: string) => (v === '' ? undefined : Number(v))
+  // The store is household-wide: the owner's pick switches it right away, like under Huishouden.
+  const pickShop = async (v: string) => {
+    const store = v as Shop
+    set({ store, picnic: store === 'picnic' })
+    const { error: e } = await supabase.from('households').update({ store: store === 'self' ? null : store }).eq('id', householdId)
+    if (e) setError(friendly(e))
+  }
+  const delivered = a.store === 'ah' || a.store === 'picnic'
   const meIdx = a.people.findIndex((p) => p.me)
   const myTastes = a.people[meIdx]?.tastes ?? (meIdx === 0 ? a.tastes : undefined) ?? {}
   const setTaste = (slug: string, t: Taste) => {
@@ -229,15 +242,16 @@ export default function ProfileWizard({ householdId, myName, myEmail, isOwner, s
       {step === 6 && (
         <section className="wz">
           <h1>Boodschappen</h1>
-          <div className="group"><h3>Bestellen jullie bij Picnic?</h3>
-            <Chips options={[['yes', 'Ja, bij Picnic'], ['no', 'Nee, zelf boodschappen doen']]} value={a.picnic === undefined ? [] : [a.picnic ? 'yes' : 'no']}
-              onPick={(v) => set({ picnic: v === 'yes' })} />
-            {a.picnic === true && <p className="small muted">Wij vullen je mandje. Jij kiest alleen een bezorgmoment en bestelt.</p>}
-            {a.picnic === false && <p className="small muted">Je krijgt een boodschappenlijst onder Boodschappen.</p>}
+          <div className="group"><h3>Waar doen jullie boodschappen?</h3>
+            {isOwner
+              ? <Chips options={SHOPS} value={a.store ? [a.store] : []} onPick={pickShop} />
+              : <p className="small muted">{a.store ? `Bij ${label(SHOPS, a.store)}.` : 'Nog niet gekozen.'} Dat kiest de eigenaar van het huishouden.</p>}
+            {delivered && <p className="small muted">De planner zet per bezorging een {label(SHOPS, a.store!)}-mandje klaar. Jij haalt weg wat je nog hebt en bestelt met één tik.{a.store === 'picnic' ? ' Koppel daarvoor je Picnic-account onder Huishouden.' : ''}</p>}
+            {a.store === 'self' && <p className="small muted">Je krijgt een boodschappenlijst in het Winkelmandje.</p>}
           </div>
-          <div className="group"><h3>{a.picnic ? 'Bezorgdagen' : 'Boodschappendagen'}</h3>
+          <div className="group"><h3>{delivered ? 'Bezorgdagen' : 'Boodschappendagen'}</h3>
             <Chips options={DAYS} value={a.delivery_days ?? []} onPick={(v) => toggle('delivery_days', v)} multi /></div>
-          {a.picnic && (
+          {delivered && (
             <div className="group"><h3>Liefst bezorgd</h3>
               <Chips options={WINDOWS} value={a.delivery_window ? [a.delivery_window] : []} onPick={(v) => set({ delivery_window: v })} /></div>
           )}
@@ -257,7 +271,7 @@ export default function ProfileWizard({ householdId, myName, myEmail, isOwner, s
             <Line k="Smaak" v={`${likes} lekker, ${dislikes} liever niet`} onEdit={() => go(TASTE)} />
             <Line k="Vermijden" v={[...labels(AVOID, a.avoid), a.allergies].filter(Boolean).join(', ')} onEdit={() => go(5)} />
             <Line k="Dieet" v={[...labels(DIET, a.diet_tags), a.diet].filter(Boolean).join(', ')} onEdit={() => go(5)} />
-            <Line k="Boodschappen" v={[a.picnic === undefined ? '' : a.picnic ? 'Picnic' : 'zelf', labels(DAYS, a.delivery_days).join(' + '),
+            <Line k="Boodschappen" v={[a.store ? label(SHOPS, a.store) : '', labels(DAYS, a.delivery_days).join(' + '),
               a.delivery_window && label(WINDOWS, a.delivery_window).toLowerCase(), a.budget_week ? `€ ${a.budget_week} per week` : ''].filter(Boolean).join(', ')} onEdit={() => go(6)} />
           </div>
           <p className="small muted">De planner leest dit binnen een uur. Onder <b>Huishouden</b> zie je wat hij ervan begreep.</p>

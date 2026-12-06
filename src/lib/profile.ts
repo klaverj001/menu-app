@@ -32,7 +32,8 @@ export type Answers = {
   allergies?: string
   diet_tags?: string[]
   diet?: string
-  picnic?: boolean
+  store?: Shop                        // where they shop; the owner's pick is also households.store
+  picnic?: boolean                    // older answers (before Albert Heijn): true = Picnic
   delivery_days?: string[]
   delivery_window?: string
   budget_week?: number
@@ -66,6 +67,10 @@ export const AVOID: Option[] = [['Gluten', 'Gluten'], ['Lactose', 'Lactose'], ['
 export const DIET: Option[] = [['More protein', 'Meer eiwit'], ['Fewer carbs', 'Minder koolhydraten'], ['Lose weight', 'Afvallen'], ['Vegetarian', 'Vegetarisch'],
   ['Vegan', 'Veganistisch'], ['Halal', 'Halal'], ['Low salt', 'Weinig zout'], ['No preference', 'Geen voorkeur']]
 export const DAYS: Option[] = [['mon', 'ma'], ['tue', 'di'], ['wed', 'wo'], ['thu', 'do'], ['fri', 'vr'], ['sat', 'za'], ['sun', 'zo']]
+/** Where a household shops. 'self' = no delivery store, just the list (households.store null). */
+export type Shop = 'ah' | 'picnic' | 'self'
+export const SHOPS: Option[] = [['ah', 'Albert Heijn'], ['picnic', 'Picnic'], ['self', 'Zelf naar de winkel']]
+
 export const WINDOWS: Option[] = [['early_morning', 'Vroeg in de ochtend'], ['late_morning', 'Eind van de ochtend'], ['afternoon', 'Middag'], ['evening', 'Avond']]
 
 /** Dutch label for a stored value (falls back to the value itself). */
