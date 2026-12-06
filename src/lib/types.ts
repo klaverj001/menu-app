@@ -1,0 +1,88 @@
+export type Household = {
+  id: string
+  name: string
+  timezone: string
+  deliveries: { days: string[]; window: string } | null
+  picnic_linked: boolean
+}
+
+export type Member = {
+  household_id: string
+  user_id: string
+  role: 'owner' | 'member'
+  display_name: string
+}
+
+export type Meal = { title: string; recipe?: string; time?: string; again?: boolean }
+
+export type PlanDay = {
+  plan_id: string
+  day: string
+  week_name: string | null
+  theme: string | null
+  breakfast: Meal | null
+  lunch: Meal | null
+  dinner: Meal | null
+  away: boolean
+}
+
+export type Plan = {
+  id: string
+  household_id: string
+  period_label: string
+  starts_on: string
+  ends_on: string
+  status: 'draft' | 'review' | 'active' | 'archived'
+}
+
+export type Recipe = {
+  id: string
+  household_id: string | null
+  slug: string
+  title: string
+  time_label: string | null
+  serves: string | null
+  ingredients: string[]
+  steps: string[]
+  kcal: number | null
+  protein_g: number | null
+  photo_path: string | null
+}
+
+export type ShoppingItem = { item: string; count: number; price_cents?: number; checked?: boolean }
+
+export type Delivery = {
+  id: string
+  household_id: string
+  delivers_on: string
+  covers_from: string | null
+  covers_to: string | null
+  slot_hint: string | null
+  cutoff_at: string | null
+  status: 'planned' | 'filled' | 'needs_order' | 'ordered' | 'fill_blocked' | 'skipped'
+  item_count: number | null
+  total_cents: number | null
+  shopping: ShoppingItem[]
+}
+
+export type Status = {
+  household_id: string
+  state: string
+  headline: string
+  detail: string
+  delivery_id: string | null
+  updated_at: string
+}
+
+export type Note = {
+  id: string
+  household_id: string
+  author: string
+  kind: 'note' | 'away'
+  from_date: string | null
+  to_date: string | null
+  body: string
+  status: 'open' | 'done'
+  reply: string | null
+  created_at: string
+}
