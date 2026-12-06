@@ -72,22 +72,32 @@ export function ahBasketLink(add: { id: string; count: number }[]) {
   return 'https://www.ah.nl/mijnlijst/add-multiple?' + add.map((a) => `p=${encodeURIComponent(a.id)}:${a.count}`).join('&')
 }
 
-/** What this phone last sent to the AH basket for a delivery. We can't see the AH basket itself, so a second
- *  Bestellen asks what is in it now. Kept per phone: each person orders from their own AH account. */
-const sentKey = (deliveryId: string) => `ah-sent-${deliveryId}`
-export function ahAlreadySent(deliveryId: string): Record<string, number> {
-  try { return JSON.parse(localStorage.getItem(sentKey(deliveryId)) ?? '{}') } catch { return {} }
+/** What this phone put in its AH basket through the app and hasn't ordered yet (product id -> count and name).
+ *  We can't see the AH basket itself, so this is how a later Bestellen knows what is already there and what has to
+ *  come out: after a smaller list ("Ander menu", a swap, a delivery that moved) or a product taken off. Kept per
+ *  phone and household, not per delivery (one AH basket per account; a moved delivery is a new one). Each person
+ *  orders from their own AH account. Cleared when the order is placed. */
+type AhSent = Record<string, { n: number; name: string }>
+const sentKey = (householdId: string) => `ah-basket-${householdId}`
+export function ahAlreadySent(householdId: string): AhSent {
+  try { return JSON.parse(localStorage.getItem(sentKey(householdId)) ?? '{}') } catch { return {} }
 }
-/** The amounts to add to the AH basket: what is on the list minus what was already sent (all = the whole list). */
-export function ahStillToAdd(deliveryId: string, lines: DeliveryLine[], all = false) {
-  const sent = all ? {} : ahAlreadySent(deliveryId)
-  return lines.map((l) => ({ id: l.product.id, count: l.count - (sent[l.product.id] ?? 0) })).filter((a) => a.count > 0)
+/** The amounts to add to the AH basket: what is on the list minus what is already there (all = the whole list). */
+export function ahStillToAdd(householdId: string, lines: DeliveryLine[], all = false) {
+  const sent = all ? {} : ahAlreadySent(householdId)
+  return lines.map((l) => ({ id: l.product.id, count: l.count - (sent[l.product.id]?.n ?? 0) })).filter((a) => a.count > 0)
 }
-/** After Bestellen: remember the list as sent (or forget it, when nothing arrived at AH). */
-export function setAhSent(deliveryId: string, lines: DeliveryLine[] | null) {
-  if (!lines) { localStorage.removeItem(sentKey(deliveryId)); return }
-  // The AH basket now holds the list as it is (the app asked to take out what was too much).
-  localStorage.setItem(sentKey(deliveryId), JSON.stringify(Object.fromEntries(lines.map((l) => [l.product.id, l.count]))))
+/** What the app put in the AH basket earlier that this list no longer needs: to take out in the AH app. */
+export function ahTooMuch(householdId: string, lines: DeliveryLine[]) {
+  return Object.entries(ahAlreadySent(householdId))
+    .map(([id, s]) => ({ ...s, extra: s.n - (lines.find((l) => l.product.id === id)?.count ?? 0) }))
+    .filter((s) => s.extra > 0).map((s) => `${s.extra}× ${s.name}`)
+}
+/** After Bestellen: the AH basket now holds the list as it is (or nothing arrived / it was ordered: null). */
+export function setAhSent(householdId: string, lines: DeliveryLine[] | null) {
+  if (!lines) { localStorage.removeItem(sentKey(householdId)); return }
+  localStorage.setItem(sentKey(householdId), JSON.stringify(Object.fromEntries(lines.filter((l) => l.count > 0)
+    .map((l) => [l.product.id, { n: l.count, name: l.product.name }]))))
 }
 
 /** AH's own pages for the first time: logging in (with "make an account" on it) and the AH app. */

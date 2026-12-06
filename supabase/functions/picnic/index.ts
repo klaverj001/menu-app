@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
     // ------------------------------------------------------------ linking
     async function linked(token: string, device: string) {
       await admin.from('picnic_links').upsert({ household_id: hh, auth_token: token, device_id: device, linked_by: u!.user!.id,
-        linked_at: new Date().toISOString(), paused_until: null, busy_since: null })
+        linked_at: new Date().toISOString(), paused_until: null, busy_since: null, sent: null })
       await admin.from('picnic_pending').delete().eq('household_id', hh)
       await admin.from('households').update({ picnic_linked: true }).eq('id', hh)
       return json({ linked: true })
@@ -101,11 +101,12 @@ Deno.serve(async (req) => {
     if (action !== 'send') throw new Fail('bad_action')
 
     // ------------------------------------------------------------ Bestellen
-    // The delivery's Picnic basket (delivery_items) into the Picnic cart, only what the cart is still short of.
+    // The delivery's Picnic basket (delivery_items) into the Picnic cart: only what the cart is still short of, and out
+    // what an earlier Bestellen put in that this list no longer needs (picnic_links.sent).
     const did = String(body.delivery_id ?? '')
     const { data: d } = await admin.from('deliveries').select('id').eq('id', did).eq('household_id', hh).neq('status', 'ordered').maybeSingle()
     if (!d) throw new Fail('not_allowed', 403)
-    const { data: link } = await admin.from('picnic_links').select('auth_token, device_id, paused_until').eq('household_id', hh).maybeSingle()
+    const { data: link } = await admin.from('picnic_links').select('auth_token, device_id, paused_until, sent').eq('household_id', hh).maybeSingle()
     if (!link) throw new Fail('picnic_not_linked')
     if (link.paused_until && Date.parse(link.paused_until) > Date.now()) throw new Fail('picnic_busy', 503)
 
@@ -128,18 +129,25 @@ Deno.serve(async (req) => {
 
     try {
       const { data: items } = await admin.from('delivery_items').select('product_id, count').eq('delivery_id', did).eq('store', 'picnic').gt('count', 0)
+      const want = new Map((items ?? []).map((it) => [it.product_id as string, it.count as number]))
       const have = cartCounts(await call('GET', '/cart'))
-      const todo = (items ?? []).map((it) => ({ id: it.product_id as string, n: Math.min(20, it.count - (have.get(it.product_id) ?? 0)) }))
-        .filter((t) => t.n > 0).slice(0, MAX_LINES)
+      // What an earlier Bestellen put in and this list no longer needs comes out first (never more than we put in:
+      // what the household added in the Picnic app itself stays).
+      const ours = (link.sent ?? {}) as Record<string, number>
+      const out = Object.entries(ours).map(([id, n]) => ({ id, n: Math.min(n, have.get(id) ?? 0) - (want.get(id) ?? 0) })).filter((t) => t.n > 0)
+      const add = [...want].map(([id, n]) => ({ id, n: Math.min(20, n - (have.get(id) ?? 0)) })).filter((t) => t.n > 0)
+      const todo = [...out.map((t) => ({ ...t, path: '/cart/remove_product' })), ...add.map((t) => ({ ...t, path: '/cart/add_product' }))].slice(0, MAX_LINES)
       const started = Date.now()
-      let sent = 0
+      let sent = 0, removed = 0
       for (const [i, t] of todo.entries()) {
-        if (Date.now() - started > BUDGET_MS) return json({ sent, more: todo.length - i })
+        if (Date.now() - started > BUDGET_MS) return json({ sent, removed, more: todo.length - i })
         await sleep(PACE_MS)
-        await call('POST', '/cart/add_product', { product_id: t.id, count: t.n })
-        sent += t.n
+        await call('POST', t.path, { product_id: t.id, count: t.n })
+        if (t.path === '/cart/add_product') sent += t.n; else removed += t.n
       }
-      return json({ sent, more: 0 })
+      // The cart now holds this list (plus whatever the household added itself): remember it as ours.
+      await admin.from('picnic_links').update({ sent: Object.fromEntries(want) }).eq('household_id', hh)
+      return json({ sent, removed, more: 0 })
     } catch (e) {
       if (e instanceof Fail && e.code === 'picnic_busy')
         await admin.from('picnic_links').update({ paused_until: new Date(Date.now() + PAUSE_MS).toISOString() }).eq('household_id', hh)

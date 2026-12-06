@@ -32,11 +32,12 @@ export const picnic = {
   /** Bestellen: the delivery's Picnic basket into the Picnic cart (on top of what is already there). */
   async send(hh: string, deliveryId: string) {
     // A long basket goes in parts (the server stops before its time limit); at most 3 parts.
-    let sent = 0
+    // It also takes out what an earlier Bestellen put in that this list no longer needs (removed).
+    let sent = 0, removed = 0
     for (let part = 0; part < 3; part++) {
-      const r = await call<{ sent: number; more: number }>(hh, { action: 'send', delivery_id: deliveryId })
-      sent += r.sent
-      if (!r.more) return { sent }
+      const r = await call<{ sent: number; removed?: number; more: number }>(hh, { action: 'send', delivery_id: deliveryId })
+      sent += r.sent; removed += r.removed ?? 0
+      if (!r.more) return { sent, removed }
     }
     throw new Error('picnic_error')
   },
