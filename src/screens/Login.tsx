@@ -2,30 +2,41 @@ import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import InstallHint from '../components/InstallHint'
 
-// Login with a 6-digit code from email (no password). A code instead of a link,
-// because on iPhone a link opens Safari, not the app on the home screen.
+// Email + password. (The free Supabase plan sends only sign-in *links*, and on iPhone a link
+// opens Safari instead of the app on the home screen, so login itself never depends on email.)
+// New accounts confirm their email once; that link may open in any browser.
+type Mode = 'login' | 'signup' | 'forgot'
+
 export default function Login() {
+  const [mode, setMode] = useState<Mode>('login')
   const [email, setEmail] = useState('')
-  const [code, setCode] = useState('')
-  const [sent, setSent] = useState(false)
+  const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
+  const redirectTo = `${location.origin}${import.meta.env.BASE_URL}`
 
-  async function send(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true); setError(null)
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } })
-    setBusy(false)
-    if (error) setError(error.message)
-    else setSent(true)
-  }
+  function switchTo(m: Mode) { setMode(m); setError(null); setInfo(null) }
 
-  async function verify(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault()
-    setBusy(true); setError(null)
-    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' })
+    setBusy(true); setError(null); setInfo(null)
+    const addr = email.trim()
+    if (mode === 'login') {
+      const { error } = await supabase.auth.signInWithPassword({ email: addr, password })
+      if (error) setError(error.message === 'Email not confirmed'
+        ? 'Confirm your email first: open the link in the email we sent you, then log in here.'
+        : 'Email or password is not right.')
+    } else if (mode === 'signup') {
+      const { data, error } = await supabase.auth.signUp({ email: addr, password, options: { emailRedirectTo: redirectTo } })
+      if (error) setError(error.message)
+      else if (!data.session) setInfo(`We sent a confirmation link to ${addr}. Open it (any browser is fine), then come back here and log in.`)
+    } else {
+      const { error } = await supabase.auth.resetPasswordForEmail(addr, { redirectTo })
+      if (error) setError(error.message)
+      else setInfo(`If ${addr} has an account, we sent a link to choose a new password.`)
+    }
     setBusy(false)
-    if (error) setError('That code did not work. Check the newest email, or send a new code.')
   }
 
   return (
@@ -35,23 +46,51 @@ export default function Login() {
           <img className="logo" src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" style={{ margin: '0 auto' }} />
           <h1>Menu</h1>
           <p className="muted">Your weekly menu, recipes and groceries, planned by Claude.</p>
-          {!sent ? (
-            <form className="stack" onSubmit={send}>
-              <input type="email" required autoComplete="email" placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send me a login code'}</button>
-            </form>
-          ) : (
-            <form className="stack" onSubmit={verify}>
-              <p>We emailed a code to <b>{email}</b>.</p>
-              <input type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit code" maxLength={8}
-                value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
-              <button className="btn" disabled={busy || code.length < 6}>{busy ? 'Checking…' : 'Log in'}</button>
-              <button type="button" className="btn ghost" onClick={() => { setSent(false); setCode('') }}>Use another email</button>
-            </form>
-          )}
+          <form className="stack" onSubmit={submit}>
+            <input type="email" required autoComplete="email" placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            {mode !== 'forgot' && (
+              <input type="password" required minLength={8} placeholder={mode === 'signup' ? 'Choose a password (8+ characters)' : 'Password'}
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} />
+            )}
+            <button className="btn" disabled={busy}>
+              {busy ? 'One moment…' : mode === 'login' ? 'Log in' : mode === 'signup' ? 'Create account' : 'Send reset link'}
+            </button>
+          </form>
           {error && <p className="error">{error}</p>}
+          {info && <p className="ok">{info}</p>}
+          <div className="stack" style={{ gap: 4 }}>
+            {mode !== 'login' && <button className="btn ghost" onClick={() => switchTo('login')}>I have an account: log in</button>}
+            {mode !== 'signup' && <button className="btn ghost" onClick={() => switchTo('signup')}>New here? Create an account</button>}
+            {mode === 'login' && <button className="btn ghost small" onClick={() => switchTo('forgot')}>Forgot password</button>}
+          </div>
           <InstallHint />
         </div>
+      </div>
+    </main>
+  )
+}
+
+/** Shown after opening a password-reset link: choose the new password. */
+export function NewPassword({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    const { error } = await supabase.auth.updateUser({ password })
+    if (error) setError(error.message)
+    else onDone()
+  }
+  return (
+    <main className="app">
+      <div className="center">
+        <form className="stack" style={{ width: '100%', maxWidth: 380 }} onSubmit={save}>
+          <h1>New password</h1>
+          <input type="password" required minLength={8} autoComplete="new-password" placeholder="New password (8+ characters)"
+            value={password} onChange={(e) => setPassword(e.target.value)} />
+          <button className="btn">Save password</button>
+          {error && <p className="error">{error}</p>}
+          <p className="small muted">Then log in with it in the Menu app on your home screen.</p>
+        </form>
       </div>
     </main>
   )

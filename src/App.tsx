@@ -3,7 +3,7 @@ import type { Session } from '@supabase/supabase-js'
 import { configured, supabase } from './lib/supabase'
 import { useHouseholdData } from './lib/data'
 import type { Member } from './lib/types'
-import Login from './screens/Login'
+import Login, { NewPassword } from './screens/Login'
 import Onboarding from './screens/Onboarding'
 import MenuScreen from './screens/Menu'
 import Shopping from './screens/Shopping'
@@ -23,10 +23,14 @@ export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
   const [membership, setMembership] = useState<Member[] | undefined>(undefined)
   const [route, setRoute] = useState<Route>(readRoute)
+  const [recovering, setRecovering] = useState(false)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
+    const { data } = supabase.auth.onAuthStateChange((e, s) => {
+      setSession(s)
+      if (e === 'PASSWORD_RECOVERY') setRecovering(true)
+    })
     const onHash = () => setRoute(readRoute())
     window.addEventListener('hashchange', onHash)
     return () => { data.subscription.unsubscribe(); window.removeEventListener('hashchange', onHash) }
@@ -44,6 +48,7 @@ export default function App() {
   if (!configured) return <div className="app center"><p>This build has no server settings (VITE_SUPABASE_URL).</p></div>
   if (session === undefined) return <div className="app center"><p className="muted">Loading…</p></div>
   if (!session) return <Login />
+  if (recovering) return <NewPassword onDone={() => { setRecovering(false); history.replaceState(null, '', location.pathname) }} />
   if (membership === undefined) return <div className="app center"><p className="muted">Loading…</p></div>
   if (!householdId) return <Onboarding onDone={(m) => setMembership([m])} />
   if (error) return <div className="app center"><p className="error">Couldn't load: {error}</p><button className="btn" onClick={reload}>Try again</button></div>
