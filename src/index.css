@@ -357,7 +357,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
 .login-sheet form, .login-sheet > div { max-width: 400px; margin: 0 auto; display: grid; gap: 16px; }
 
 /* profile wizard */
-.wizard { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
+/* Room for the fixed bottom bar (Overslaan + Volgende); .app.wizard beats .app.bare's smaller padding. */
+.app.wizard { padding-bottom: calc(180px + env(safe-area-inset-bottom)); }
 .wizard-top { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
 .wizard-top .back { width: 44px; height: 44px; border: 0; background: none; display: grid; place-items: center; color: var(--ink); cursor: pointer; margin-left: -10px; }
 .wizard-top .back svg { width: 24px; height: 24px; }
@@ -368,12 +369,12 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
 .wz .group { display: grid; gap: 10px; }
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .wizard-bottom {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding: 12px 16px calc(20px + env(safe-area-inset-bottom));
   background: var(--card); box-shadow: 0 -4px 16px rgba(20, 35, 26, 0.08);
 }
 .wizard-bottom > div { max-width: 608px; margin: 0 auto; display: grid; gap: 8px; }
 .wizard:has(input:focus, textarea:focus) .wizard-bottom { display: none; }
-.counter { position: fixed; left: 0; right: 0; bottom: calc(88px + env(safe-area-inset-bottom)); display: flex; justify-content: center; z-index: 9; pointer-events: none; }
+.counter { position: fixed; left: 0; right: 0; bottom: calc(156px + env(safe-area-inset-bottom)); display: flex; justify-content: center; z-index: 9; pointer-events: none; }
 .counter .pill { box-shadow: var(--shadow-card); background: var(--card); color: var(--ink); padding: 8px 14px; font-size: 14px; }
 .summary .list-row { min-height: 48px; padding: 8px 0; }
 .summary .list-row .k { color: var(--muted); width: 104px; flex: none; font-size: 15px; }
