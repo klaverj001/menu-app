@@ -15,6 +15,21 @@ if ('serviceWorker' in navigator) {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') navigator.serviceWorker.getRegistration().then((r) => r?.update())
   })
+
+  // A tapped notification: go to its screen (see notificationclick in sw.ts).
+  const go = (url: string) => { const hash = new URL(url).hash; if (hash && hash !== location.hash) location.hash = hash }
+  const pending = async () => {
+    const cache = await caches.open('hk-open')
+    const r = await cache.match('pending')
+    if (!r) return
+    await cache.delete('pending')
+    go(await r.text())
+  }
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.type === 'open') { caches.open('hk-open').then((c) => c.delete('pending')); go(e.data.url) }
+  })
+  pending()
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pending() })
 }
 
 createRoot(document.getElementById('root')!).render(

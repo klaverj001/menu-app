@@ -37,16 +37,22 @@ self.addEventListener('push', (event) => {
   )
 })
 
+// Where a tapped notification should take the app. iOS ignores WindowClient.navigate and often opens the
+// home-screen app at its start page, so the screen is also handed over two other ways: a message to an open
+// app, and a note in a cache the app reads when it starts or comes back (main.tsx).
+const OPEN_CACHE = 'hk-open'   // main.tsx reads it too
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const target = (event.notification.data as { url?: string } | null)?.url ?? self.registration.scope
   event.waitUntil(
     (async () => {
+      const cache = await caches.open(OPEN_CACHE)
+      await cache.put('pending', new Response(target))
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       for (const w of windows) {
         if (w.url.startsWith(self.registration.scope)) {
           await w.focus()
-          if ('navigate' in w) await (w as WindowClient).navigate(target)
+          w.postMessage({ type: 'open', url: target })
           return
         }
       }
