@@ -24,8 +24,7 @@ const TOOLS = [
   'Bash(node C:/Users/Jimmy/Documents/menu-app/engine/cli.ts *)',
   `Bash(${PLANNER}/.venv/Scripts/python.exe ${PLANNER}/food_images.py *)`,
   `Read(//${PLANNER}/**)`,
-  `Edit(//${PLANNER}/**)`,
-  `Write(//${PLANNER}/**)`,
+  'Edit(/**)',   // relative to the working folder (meal-planner); the //C:/... form is ignored for edits on Windows
 ]
 
 function log(line: string) {
