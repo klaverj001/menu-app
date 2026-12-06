@@ -8,9 +8,10 @@ type Call = { action: 'unlink' } | { action: 'send'; delivery_id: string }
   | { action: 'link'; email: string; password: string } | { action: 'send_code'; channel: 'SMS' | 'EMAIL' } | { action: 'verify_code'; code: string }
 
 // Picnic blocks an account for an hour or two after too many requests, and every request during
-// a block makes it longer. So after one "busy" answer the app stays quiet for a while.
+// a block makes it longer. The server pauses the household for 2 hours after a block; this phone also stays
+// quiet that long, so it doesn't even ask.
 const PAUSE_KEY = 'picnic-pause-until'
-const PAUSE_MS = 20 * 60_000
+const PAUSE_MS = 2 * 3600_000
 export const pausedUntil = () => Number(localStorage.getItem(PAUSE_KEY) ?? 0)
 
 async function call<T>(householdId: string, body: Call): Promise<T> {
@@ -29,7 +30,16 @@ async function call<T>(householdId: string, body: Call): Promise<T> {
 
 export const picnic = {
   /** Bestellen: the delivery's Picnic basket into the Picnic cart (on top of what is already there). */
-  send: (hh: string, deliveryId: string) => call<{ sent: number }>(hh, { action: 'send', delivery_id: deliveryId }),
+  async send(hh: string, deliveryId: string) {
+    // A long basket goes in parts (the server stops before its time limit); at most 3 parts.
+    let sent = 0
+    for (let part = 0; part < 3; part++) {
+      const r = await call<{ sent: number; more: number }>(hh, { action: 'send', delivery_id: deliveryId })
+      sent += r.sent
+      if (!r.more) return { sent }
+    }
+    throw new Error('picnic_error')
+  },
   link: (hh: string, email: string, password: string) => call<{ linked?: boolean; needs_code?: boolean }>(hh, { action: 'link', email, password }),
   sendCode: (hh: string, channel: 'SMS' | 'EMAIL') => call(hh, { action: 'send_code', channel }),
   verifyCode: (hh: string, code: string) => call(hh, { action: 'verify_code', code }),
@@ -38,9 +48,10 @@ export const picnic = {
 
 /** Dutch lines for the function's error codes. */
 export const PICNIC_ERRORS = {
-  picnic_busy: 'Picnic laat ons even niet binnen. Probeer het over een uurtje opnieuw.',
+  picnic_busy: 'Picnic laat ons even niet binnen. Probeer het over een paar uur opnieuw.',
   picnic_login_expired: 'De koppeling met Picnic is verlopen. Koppel Picnic opnieuw onder Huishouden.',
   picnic_not_linked: 'Picnic is nog niet gekoppeld.',
+  picnic_sending: 'Je mandje gaat al naar Picnic. Even geduld.',
   picnic_wrong_login: 'Dat e-mailadres of wachtwoord klopt niet bij Picnic.',
   picnic_wrong_code: 'Die code klopt niet. Kijk nog eens of vraag een nieuwe aan.',
   picnic_code_expired: 'Dat duurde te lang. Begin opnieuw met je e-mailadres en wachtwoord.',
