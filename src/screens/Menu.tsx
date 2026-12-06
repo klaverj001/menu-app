@@ -6,10 +6,12 @@ import { photoUrl, supabase } from '../lib/supabase'
 import StatusBanner from '../components/StatusBanner'
 import RecipeSheet from '../components/RecipeSheet'
 import InstallHint from '../components/InstallHint'
+import SwapSheet, { type SwapTarget } from '../components/SwapSheet'
 
 export default function MenuScreen({ data }: { data: HouseholdData }) {
   const [open, setOpen] = useState<Meal | null>(null)
   const [showPast, setShowPast] = useState(false)
+  const [swap, setSwap] = useState<SwapTarget | null>(null)
   const today = todayISO()
 
   const weeks = useMemo(() => {
@@ -66,14 +68,22 @@ export default function MenuScreen({ data }: { data: HouseholdData }) {
                 </div>
                 {([['Breakfast', d.breakfast], ['Lunch', d.lunch], ['Dinner', d.dinner]] as const).map(([kind, meal]) =>
                   meal && !(away && kind === 'Dinner') ? (
-                    <button key={kind} className={`meal ${kind.toLowerCase()}`} onClick={() => setOpen(meal)}>
-                      <MealPhoto path={meal.recipe ? data.recipes.get(meal.recipe)?.photo_path : null} />
-                      <span>
-                        <span className="kind">{kind}</span><br />
-                        <span className="title">{meal.title}</span><br />
-                        <span className="meta">{meal.again ? 'Leftovers, heat up' : meal.time ?? ''}</span>
-                      </span>
-                    </button>
+                    <div key={kind} className={`meal-row ${kind.toLowerCase()}`}>
+                      <button className={`meal ${kind.toLowerCase()}`} onClick={() => setOpen(meal)}>
+                        <MealPhoto path={meal.recipe ? data.recipes.get(meal.recipe)?.photo_path : null} />
+                        <span>
+                          <span className="kind">{kind}</span><br />
+                          <span className="title">{meal.title}</span><br />
+                          <span className="meta">{meal.again ? 'Leftovers, heat up' : meal.time ?? ''}</span>
+                        </span>
+                      </button>
+                      {d.day >= today && !meal.again && (
+                        <button className="btn ghost small swap-btn" aria-label={`Swap ${kind.toLowerCase()}`}
+                          onClick={() => setSwap({ planId: d.plan_id, day: d.day, slot: kind.toLowerCase() as SwapTarget['slot'], title: meal.title })}>
+                          Swap
+                        </button>
+                      )}
+                    </div>
                   ) : null,
                 )}
               </article>
@@ -81,6 +91,7 @@ export default function MenuScreen({ data }: { data: HouseholdData }) {
           })}
         </section>
       ))}
+      {swap && <SwapSheet target={swap} onClose={() => setSwap(null)} onSwapped={() => {}} />}
       {open && <RecipeSheet meal={open} recipe={open.recipe ? data.recipes.get(open.recipe) : undefined} onClose={() => setOpen(null)} />}
     </>
   )
