@@ -50,7 +50,7 @@
 //                                           (nothing_to_do: true = stop; busy: an earlier run still holds the work)
 //   done                                    the app check is finished: release its hold on the work
 //   alerts                                  problems the watcher wrote (each shown once) + a watcher that went silent
-//   remind                                  order reminders (no AI, from 10:00, once per delivery): deliveries in 2 days
+//   remind                                  order reminders (no AI, from 10:00, once per delivery): deliveries within 3 days
 //   files [sub/folder] [--find text]        list files under C:/Users/Jimmy/Documents/meal-planner (scheduled runs
 //                                           can't use ls/Glob/Grep without a prompt); --find: lines containing text
 
@@ -126,23 +126,25 @@ async function push(hh: string, title: string, body: string, o: { tag?: string; 
   return { phones: subs.length, sent, removed }
 }
 
-/** Order reminders without AI, from 10:00 local time: once per delivery that comes in 2 days, is not ordered,
- *  and has a basket at the household's store. Returns how many went out. */
+/** Order reminders without AI, from 10:00 local time: once per delivery that comes within 3 days, is not ordered,
+ *  and has a basket at the household's store. Three days ahead leaves time to pick a good slot in the store's app
+ *  (and the menu can still be changed: "Ander menu" works up to 2 days before a delivery). Returns how many went out. */
 async function remindDue() {
   if (new Date().getHours() < 10) return 0
   const local = (ms: number) => new Date(ms).toLocaleDateString('sv-SE')   // YYYY-MM-DD on this PC
-  const day = local(Date.now() + 2 * 864e5)
   const ok = await approved()
   const hs = await must(db.from('households').select('id, store').in('id', ok).not('store', 'is', null))
-  const ds = await must(db.from('deliveries').select('id, household_id, totals').eq('delivers_on', day).is('reminded_at', null)
+  const ds = await must(db.from('deliveries').select('id, household_id, delivers_on, totals')
+    .gte('delivers_on', local(Date.now() + 864e5)).lte('delivers_on', local(Date.now() + 3 * 864e5)).is('reminded_at', null)
     .in('household_id', hs.map((h) => h.id)).not('status', 'in', '(ordered,skipped)'))
-  const weekday = new Date(day + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long' })
   let reminded = 0
   for (const d of ds) {
     const store = hs.find((h) => h.id === d.household_id)!.store as 'ah' | 'picnic'
     const t = (d.totals as Record<string, { items: number; total: number }> | null)?.[store]
     if (!t?.items) continue
-    await push(d.household_id, `Bestel je boodschappen voor ${weekday}`, `${t.items} producten, €${(t.total / 100).toFixed(2).replace('.', ',')}`,
+    const day = new Date(d.delivers_on + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })
+    await push(d.household_id, `Bestel je boodschappen voor ${day}`,
+      `Bezorging ${day}: ${t.items} producten, €${(t.total / 100).toFixed(2).replace('.', ',')}. Bestel op tijd, dan kun je nog een tijdvak kiezen.`,
       { tag: 'order', url: '#/shopping', urgent: true })
     await must(db.from('deliveries').update({ reminded_at: new Date().toISOString() }).eq('id', d.id).select('id'))
     reminded++
