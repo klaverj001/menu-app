@@ -411,20 +411,21 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 .tile.original { box-shadow: inset 0 0 0 2px var(--green-700), var(--shadow-card); }
 .tile .badge-orig { position: absolute; top: 8px; left: 8px; background: var(--green-700); color: #fff; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
 
-/* Winkelen */
-.topbar .grow { flex: 1; min-width: 0; display: grid; }
-.topbar .grow h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.list-row.aisle { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; font-size: 16px; font-weight: 600; color: var(--ink); text-align: left; cursor: pointer; }
-.list-row.aisle:last-child { border-bottom: 0; }
-.list-row.aisle svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
+/* Delivery basket (Albert Heijn) */
+.delivery-head { margin: 4px 4px 12px; }
+.delivery-head h2 { margin: 0; }
+.delivery-head p { margin: 2px 0 0; }
+.ordered-note { display: grid; gap: 6px; justify-items: start; }
+.ordered-note p { margin: 0; }
+.delivery-card { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+.delivery-card .grow { flex: 1; min-width: 0; }
+.delivery-card.done { opacity: 0.8; }
 .shelves { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 12px; padding: 0 16px 4px; scrollbar-width: none; }
 .shelves::-webkit-scrollbar { display: none; }
 .shelves .chip { flex: none; }
 .basket-row .info s { color: var(--muted); }
 .basket-row .info .deal { color: var(--order-ink); }
 .basket-row .pill.bonus { justify-self: start; font-size: 12px; padding: 2px 8px; }
-.sheet .basket { margin: 8px -4px 16px; }
-.search-bar.page { margin: 12px 0; }
 .kb-open .tabs, .kb-open .order-bar { display: none; }
 
 /* Huishouden: where the household shops */
@@ -433,9 +434,7 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 .store-choice button.on { border-color: var(--green-700); background: var(--green-100); color: var(--green-700); }
 .store-choice button:disabled:not(.on) { opacity: 0.5; }
 
-/* Winkelen: first-time guide for ordering at AH */
-.ah-guide { margin-top: 12px; }
-.ah-guide h3 { margin: 0 0 8px; }
+/* First-time guide for ordering at AH */
+.ah-guide h2 { margin: 0 0 12px; }
 .ah-guide ol { padding-left: 20px; margin: 0 0 16px; display: grid; gap: 12px; }
 .ah-guide li .btn { display: inline-flex; margin-top: 6px; }
-.linklike { background: none; border: 0; padding: 0; font: inherit; color: var(--green-700); text-decoration: underline; }

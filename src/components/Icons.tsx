@@ -14,16 +14,6 @@ export const MenuIcon = (_: { active?: boolean }) => (
 export const BagIcon = ({ active }: { active?: boolean }) => (
   <Svg><path d="M5 8h14l-1 12H6z" fill={active ? 'currentColor' : 'none'} /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></Svg>
 )
-/** Shop front: Lucide "store" (ISC License, Copyright (c) Lucide Contributors, https://lucide.dev). */
-export const StoreIcon = (_: { active?: boolean }) => (
-  <Svg>
-    <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7" />
-    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-    <path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4" />
-    <path d="M2 7h20" />
-    <path d="M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7" />
-  </Svg>
-)
 /** Chat bubble. */
 export const ChatIcon = ({ active }: { active?: boolean }) => (
   <Svg filled={active}><path d="M20 15a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z" /></Svg>

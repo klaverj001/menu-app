@@ -4,7 +4,7 @@
 //   node C:/Users/Jimmy/Documents/menu-app/engine/cli.ts <command> [args]
 //
 // Commands (output is JSON unless stated):
-//   households                              approved households + profile age, open notes, Picnic link
+//   households                              approved households + store ('ah' | 'picnic' | null), profile age, open notes, Picnic link
 //   pending                                 households waiting for approval (the planner does nothing for them)
 //   approve <hh> [note]                     let the planner plan for a household (Jimmy decides who)
 //   allow-email <email> [note]              let this email create an account (sign-up is invite-only)
@@ -30,6 +30,12 @@
 //   push <hh> <title> <body> [--tag t] [--url "#/shopping"] [--urgent]
 //                                           web push to every phone of the household (dead subscriptions removed)
 //   vapid-keys                              print a new VAPID key pair (one-time setup)
+//   ah-search <query> [query...]            orderable AH products matching every word (15 per query), with Bonus and package
+//                                           deals (offer: {kind bonus|online, text, buy, free, pct, price, until})
+//   fill-delivery <delivery-id> <file.json> the AH basket of one delivery: [{product_id, count, for_item}] where
+//                                           for_item is the exact `item` of its shopping line; replaces the basket,
+//                                           sets item_count/total_cents and status 'filled' (not when ordered)
+//   delivery-items <delivery-id>            what is in that basket now (count 0 = taken off by the household)
 //   link-picnic <hh> <token-file>           store a Picnic token for a household (engine only)
 //   picnic-token <hh>                       print a household's Picnic token (for the Python cart scripts)
 
@@ -78,7 +84,7 @@ async function main() {
   switch (cmd) {
     case 'households': {
       const ok = new Set((await must(db.from('planner_access').select('household_id'))).map((r) => r.household_id))
-      const hs = (await must(db.from('households').select('id, name, picnic_linked, deliveries, created_at'))).filter((h) => ok.has(h.id))
+      const hs = (await must(db.from('households').select('id, name, store, picnic_linked, deliveries, created_at'))).filter((h) => ok.has(h.id))
       const profiles = await must(db.from('profiles').select('household_id, updated_at, profile_md'))
       const notes = await must(db.from('notes').select('household_id').eq('status', 'open'))
       const plans = await must(db.from('plans').select('household_id, ends_on').neq('status', 'archived'))
@@ -237,6 +243,46 @@ async function main() {
       out({ phones: subs.length, sent, removed })
       break
     }
+    case 'ah-search': {
+      const res: Record<string, unknown[]> = {}
+      for (const q of args) {
+        const rows = await must(db.rpc('search_products', { p_store: 'ah', p_q: q, p_category: null, p_sub: null }))
+        res[q] = (rows as Record<string, unknown>[]).filter((r) => r.orderable).slice(0, 15).map((r) => ({
+          id: r.id, name: r.name, unit: r.unit, price: r.price_cents, unit_price: r.unit_price, offer: r.offer ?? undefined, category: r.category,
+        }))
+      }
+      out(res)
+      break
+    }
+    case 'fill-delivery': {
+      const id = args[0]
+      const lines = readJson(args[1]) as { product_id: string; count: number; for_item?: string }[]
+      const d = await must(db.from('deliveries').select('id, status, delivers_on').eq('id', id).single())
+      if (d.status === 'ordered') fail('this delivery is already ordered')
+      const merged = new Map<string, { product_id: string; count: number; for_item: string | null }>()
+      for (const l of lines) {
+        const prev = merged.get(String(l.product_id))
+        merged.set(String(l.product_id), { product_id: String(l.product_id), count: (prev?.count ?? 0) + l.count, for_item: prev?.for_item ?? l.for_item ?? null })
+      }
+      const rows = [...merged.values()].map((l) => ({ delivery_id: id, store: 'ah', product_id: l.product_id, count: Math.min(l.count, 50), planned: Math.min(l.count, 50), for_item: l.for_item }))
+      const products = await must(db.from('products').select('id, price_cents, was_cents, bonus_until').eq('store', 'ah').in('id', rows.map((r) => r.product_id)))
+      const unknown = rows.filter((r) => !products.some((p) => p.id === r.product_id)).map((r) => r.product_id)
+      if (unknown.length) fail(`not in the AH catalogue: ${unknown.join(', ')}`)
+      const price = (pid: string) => {   // the price on delivery day: Bonus only while it runs
+        const p = products.find((x) => x.id === pid)!
+        return (p.was_cents != null && p.bonus_until && p.bonus_until < d.delivers_on ? p.was_cents : p.price_cents) ?? 0
+      }
+      await must(db.from('delivery_items').delete().eq('delivery_id', id).select('product_id'))
+      if (rows.length) await must(db.from('delivery_items').insert(rows).select('product_id'))
+      const item_count = rows.reduce((n, r) => n + r.count, 0)
+      const total_cents = rows.reduce((n, r) => n + price(r.product_id) * r.count, 0)
+      await must(db.from('deliveries').update({ item_count, total_cents, status: 'filled', updated_at: new Date().toISOString() }).eq('id', id).select('id'))
+      out({ ok: true, products: rows.length, item_count, total_cents })
+      break
+    }
+    case 'delivery-items':
+      out(await must(db.from('delivery_items').select('product_id, count, planned, for_item, product:products(name, unit, price_cents)').eq('delivery_id', args[0])))
+      break
     case 'link-picnic': {
       const token = readFileSync(args[1], 'utf8').trim()
       await must(db.from('picnic_links').upsert({ household_id: args[0], auth_token: token }).select('household_id'))

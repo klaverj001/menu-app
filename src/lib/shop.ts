@@ -1,6 +1,7 @@
-// Winkelen: our own copy of the store's range (kept fresh by the catalog-sync function) and our own
-// basket per household. Bestellen hands the basket to AH with AH's public "add to basket" link, so it lands
-// in whatever AH account the person is logged in with. We never see an AH login; ordering happens at AH.
+// Albert Heijn: our copy of AH's range (kept fresh by the catalog-sync function, used by the planner to pick
+// products and deals) and one basket per delivery, filled by the planner (delivery_items). Bestellen hands
+// that basket to AH with AH's public "add to basket" link, so it lands in whatever AH account the person is
+// logged in with. We never see an AH login; choosing a slot and ordering happen at AH.
 import { supabase } from './supabase'
 
 export const STORE = 'ah'
@@ -11,62 +12,41 @@ export type StoreProduct = {
   price_cents: number | null; was_cents: number | null; bonus: string | null; bonus_until: string | null; unit_price: string | null
   image: string | null; category: string | null; subcategory: string | null; nutriscore: string | null
 }
-export type BasketLine = { product: StoreProduct; count: number; source: 'app' | 'planner' }
-export type Aisle = { name: string; n: number; shelves: { name: string; n: number }[] }
+/** One line of a delivery's basket. count 0 = taken off the list (it can be put back). */
+export type DeliveryLine = { product: StoreProduct; count: number; planned: number; for_item: string | null }
 
-/** Words in any order, or one aisle (optionally one shelf of it). */
-export async function searchProducts(q: string, category?: string, shelf?: string): Promise<StoreProduct[]> {
-  const { data, error } = await supabase.rpc('search_products', { p_store: STORE, p_q: q || null, p_category: category ?? null, p_sub: shelf ?? null })
+export async function loadDeliveryItems(deliveryId: string): Promise<DeliveryLine[]> {
+  const { data, error } = await supabase.from('delivery_items').select('count, planned, for_item, product:products(*)').eq('delivery_id', deliveryId)
   if (error) throw error
-  return data as StoreProduct[]
+  return (data as unknown as DeliveryLine[]).filter((l) => l.product)
+    .sort((a, b) => (a.product.category ?? '').localeCompare(b.product.category ?? '', 'nl') || a.product.name.localeCompare(b.product.name, 'nl'))
 }
 
-let aislesCache: Aisle[] | null = null
-/** The store's aisles with their shelves, biggest first. Cached for the session: it changes once a week. */
-export async function loadAisles(): Promise<Aisle[]> {
-  if (aislesCache) return aislesCache
-  const { data, error } = await supabase.rpc('product_aisles', { p_store: STORE })
-  if (error) throw error
-  const map = new Map<string, Aisle>()
-  for (const r of data as { category: string; subcategory: string | null; n: number }[]) {
-    const a = map.get(r.category) ?? { name: r.category, n: 0, shelves: [] }
-    a.n += Number(r.n)
-    if (r.subcategory) a.shelves.push({ name: r.subcategory, n: Number(r.n) })
-    map.set(r.category, a)
-  }
-  aislesCache = [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'nl'))
-  return aislesCache
-}
-
-export async function loadBasket(householdId: string): Promise<BasketLine[]> {
-  const { data, error } = await supabase.from('basket_items').select('count, source, product:products(*)')
-    .eq('household_id', householdId).eq('store', STORE).order('updated_at')
-  if (error) throw error
-  return (data as unknown as BasketLine[]).filter((l) => l.product)
-}
-
-/** Sets how many of a product are in the basket; 0 takes it out. */
-export async function setCount(householdId: string, productId: string, count: number) {
-  const q = count > 0
-    ? supabase.from('basket_items').upsert({ household_id: householdId, store: STORE, product_id: productId, count: Math.min(count, 50), source: 'app', updated_at: new Date().toISOString() })
-    : supabase.from('basket_items').delete().eq('household_id', householdId).eq('store', STORE).eq('product_id', productId)
-  const { error } = await q
+/** How many of a product to order; 0 takes it off the list. */
+export async function setItemCount(deliveryId: string, productId: string, count: number) {
+  const { error } = await supabase.from('delivery_items').update({ count }).eq('delivery_id', deliveryId).eq('product_id', productId)
   if (error) throw error
 }
 
-/** The Bonus offer if it still counts today (after its last day the normal price applies again). */
+/** After ordering at the store (or undoing that). */
+export async function markOrdered(deliveryId: string, ordered = true) {
+  const { error } = await supabase.rpc('set_delivery_ordered', { p_delivery: deliveryId, p_ordered: ordered })
+  if (error) throw error
+}
+
+/** The Bonus offer if it still counts on that day (after its last day the normal price applies again). */
 export function activeDeal(p: StoreProduct, today: string) {
   return p.bonus && (!p.bonus_until || p.bonus_until >= today) ? { text: p.bonus, was: p.was_cents } : null
 }
-/** What one costs today. */
+/** What one costs on that day. */
 export const priceToday = (p: StoreProduct, today: string) => (p.was_cents != null && !activeDeal(p, today) ? p.was_cents : p.price_cents) ?? 0
 
-export const basketTotal = (lines: BasketLine[], today: string) => lines.reduce((s, l) => s + priceToday(l.product, today) * l.count, 0)
-export const basketCount = (lines: BasketLine[]) => lines.reduce((s, l) => s + l.count, 0)
+export const basketTotal = (lines: DeliveryLine[], day: string) => lines.reduce((s, l) => s + priceToday(l.product, day) * l.count, 0)
+export const basketCount = (lines: DeliveryLine[]) => lines.reduce((s, l) => s + l.count, 0)
 
 /** AH's public link that puts these products in the AH basket of whoever opens it. */
-export function ahBasketLink(lines: BasketLine[]) {
-  return 'https://www.ah.nl/mijnlijst/add-multiple?' + lines.map((l) => `p=${encodeURIComponent(l.product.id)}:${l.count}`).join('&')
+export function ahBasketLink(lines: DeliveryLine[]) {
+  return 'https://www.ah.nl/mijnlijst/add-multiple?' + lines.filter((l) => l.count > 0).map((l) => `p=${encodeURIComponent(l.product.id)}:${l.count}`).join('&')
 }
 
 /** AH's own pages for the first time: logging in (with "make an account" on it) and the AH app. */
@@ -78,8 +58,5 @@ const READY_KEY = 'ah-ready'
 export const ahReady = () => localStorage.getItem(READY_KEY) === '1'
 export const setAhReady = (on: boolean) => { if (on) localStorage.setItem(READY_KEY, '1'); else localStorage.removeItem(READY_KEY) }
 
-/** Empties our basket once it is in the AH basket. */
-export async function clearBasket(householdId: string) {
-  const { error } = await supabase.from('basket_items').delete().eq('household_id', householdId).eq('store', STORE)
-  if (error) throw error
-}
+/** AH's own search, for a list line the planner found no product for. */
+export const ahSearch = (q: string) => `https://www.ah.nl/zoeken?query=${encodeURIComponent(q)}`

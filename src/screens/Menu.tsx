@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useState } from 'react'
+import { Fragment, useCallback, useMemo, useState } from 'react'
 import type { HouseholdData } from '../lib/data'
-import type { Meal, PlanDay, Recipe } from '../lib/types'
-import { fmtLong, fmtRelative, fmtWd, parseISO, todayISO } from '../lib/dates'
+import type { Delivery, Household, Meal, PlanDay, Recipe } from '../lib/types'
+import { euros, fmtLong, fmtRelative, fmtShort, fmtWd, parseISO, todayISO } from '../lib/dates'
 import { supabase } from '../lib/supabase'
 import { friendly } from '../lib/errors'
 import StatusBanner from '../components/StatusBanner'
@@ -9,7 +9,7 @@ import DietPill from '../components/DietPill'
 import RecipeSheet from '../components/RecipeSheet'
 import InstallHint from '../components/InstallHint'
 import SwapSheet, { type SwapTarget } from '../components/SwapSheet'
-import { ClockIcon, FlameIcon, SwapIcon } from '../components/Icons'
+import { BagIcon, ClockIcon, FlameIcon, SwapIcon } from '../components/Icons'
 import { Photo, Sheet, Toast, type ToastMsg } from '../components/ui'
 
 type Slot = SwapTarget['slot']
@@ -57,6 +57,9 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
   // Swapping only while that day's groceries can still change: not once they are ordered.
   const ordered = (day: string) => data.deliveries.some((x) => x.status === 'ordered' && x.covers_from && x.covers_to && x.covers_from <= day && x.covers_to >= day)
   const cardProps = { today, recipe, ordered, onOpen: setOpen, onSwap: setSwap }
+  // Each coming delivery is shown above the first day it buys for, so it is clear which meals it covers.
+  const deliveryFrom = (day: string) => data.deliveries.find((x) => x.status !== 'skipped' && x.delivers_on >= today
+    && (x.covers_from ?? x.delivers_on) === day)
   const upcoming = data.days.filter((d) => d.day >= today)
   return (
     <>
@@ -97,8 +100,11 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
           {w.days.map((d) => {
             const note = awayNote(d.day)
             const away = d.away || !!note
+            const delivery = deliveryFrom(d.day)
             return (
-              <div key={d.day} id={`d-${d.day}`} className={`day ${d.day < today ? 'past' : ''}`}>
+              <Fragment key={d.day}>
+              {delivery && <DeliveryCard d={delivery} store={data.household.store} />}
+              <div id={`d-${d.day}`} className={`day ${d.day < today ? 'past' : ''}`}>
                 <div className="day-head">
                   <h2>{fmtRelative(d.day)}</h2>
                   {!away && d.day >= today && d.dinner && <button className="btn ghost small" onClick={() => setAwayDay(d.day)}>Niet thuis?</button>}
@@ -118,6 +124,7 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
                   </div>
                 )}
               </div>
+              </Fragment>
             )
           })}
         </section>
@@ -184,5 +191,22 @@ function MealCard({ d, slot, half, today, recipe, ordered, onOpen, onSwap }: Car
         </span>
       )}
     </article>
+  )
+}
+
+/** A delivery in the menu: which days it buys for, and the way to its basket. */
+function DeliveryCard({ d, store }: { d: Delivery; store: Household['store'] }) {
+  const done = d.status === 'ordered'
+  const days = d.covers_from && d.covers_to ? `${fmtWd(d.covers_from)} ${fmtShort(d.covers_from)} t/m ${fmtWd(d.covers_to)} ${fmtShort(d.covers_to)}` : null
+  const facts = [d.item_count ? `${d.item_count} producten` : null, d.total_cents ? euros(d.total_cents) : null].filter(Boolean).join(' · ')
+  return (
+    <a className={`card delivery-card ${done ? 'done' : ''}`} href={`#/shopping?d=${d.id}`}>
+      <BagIcon active={!done} />
+      <span className="grow">
+        <b>{done ? 'Besteld' : 'Boodschappen'} · bezorging {fmtWd(d.delivers_on)} {fmtShort(d.delivers_on)}</b><br />
+        <span className="small muted">{[days && `Voor ${days}`, facts].filter(Boolean).join(' · ')}</span>
+      </span>
+      {!done && <span className="btn small">{store === 'ah' || store === 'picnic' ? 'Bestellen' : 'Bekijken'}</span>}
+    </a>
   )
 }

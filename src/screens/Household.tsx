@@ -32,7 +32,7 @@ export default function HouseholdScreen({ data, me, onChange }: { data: Househol
 }
 
 const STORES = [
-  { id: 'ah', label: 'Albert Heijn', text: 'Kies producten onder Winkelen; Bestellen zet ze in je eigen AH-mandje. Je hebt een gratis AH-account nodig, de AH-app is niet nodig.' },
+  { id: 'ah', label: 'Albert Heijn', text: 'De planner vult per bezorging een mandje met AH-producten (Bonus telt mee). Onder Winkelmandje zet Bestellen het in je eigen AH-mandje. Je hebt een gratis AH-account nodig, de AH-app is niet nodig.' },
   { id: 'picnic', label: 'Picnic', text: 'De planner vult jullie Picnic-mandje. Aanpassen en bestellen doe je onder Winkelmandje.' },
   { id: null, label: 'Geen winkel', text: 'Je krijgt een boodschappenlijst onder Winkelmandje.' },
 ] as const

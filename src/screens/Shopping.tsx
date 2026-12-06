@@ -1,23 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { HouseholdData } from '../lib/data'
 import type { Delivery } from '../lib/types'
-import { euros, fmtDateTime, fmtShort, todayISO } from '../lib/dates'
+import { euros, fmtDateTime, fmtShort, fmtWd, todayISO } from '../lib/dates'
 import { friendly } from '../lib/errors'
 import { PICNIC_APP, PICNIC_ERRORS, cachedBasket, picnic, saveBasket, type Basket, type Line, type Product } from '../lib/picnic'
 import { CloseIcon, PlusIcon } from '../components/Icons'
 import { Toast, type ToastMsg } from '../components/ui'
+import AhBasket from '../components/AhBasket'
 
-/** Winkelmandje: for a Picnic household the real Picnic basket (remove, search and add, then order in the Picnic
- *  app); otherwise the planner's shopping list. AH households fill their basket under Winkelen. */
+/** Winkelmandje: one basket per delivery. Albert Heijn: the products the planner picked, ordered with one
+ *  button. Picnic: the real Picnic basket. No store: the planner's shopping list. */
 export default function Shopping({ data }: { data: HouseholdData }) {
   const today = todayISO()
   const upcoming = data.deliveries.filter((d) => d.delivers_on >= today && d.status !== 'skipped')
   const open = upcoming.find((d) => d.status !== 'ordered')
   const ordered = upcoming.filter((d) => d.status === 'ordered')
   const store = data.household.store
+  if (store === 'ah') return <AhDeliveries upcoming={upcoming} />
   return (
     <>
-      <header className="topbar"><h1>{store === 'ah' ? 'Boodschappenlijst' : 'Winkelmandje'}</h1></header>
+      <header className="topbar"><h1>Winkelmandje</h1></header>
       {store === 'picnic' && data.household.picnic_linked
         ? <PicnicBasket householdId={data.household.id} delivery={open} />
         : <PlainList delivery={open} hint={<StoreHint store={store} />} />}
@@ -30,6 +32,29 @@ export default function Shopping({ data }: { data: HouseholdData }) {
           <div className="shop-list">{d.shopping.map((it) => <div key={it.item} className="shop-item"><span className="name">{it.item}</span><span className="count">{it.count > 1 ? `${it.count}×` : ''}</span></div>)}</div>
         </details>
       ))}
+    </>
+  )
+}
+
+/** Albert Heijn: a tab per coming delivery; it opens on the one from the menu link, else the first one still to order. */
+function AhDeliveries({ upcoming }: { upcoming: Delivery[] }) {
+  const asked = new URLSearchParams(location.hash.split('?')[1] ?? '').get('d')
+  const [pick, setPick] = useState<string | null>(asked)
+  const current = upcoming.find((d) => d.id === pick) ?? upcoming.find((d) => d.status !== 'ordered') ?? upcoming[0]
+  return (
+    <>
+      <header className="topbar"><h1>Winkelmandje</h1></header>
+      {upcoming.length > 1 && (
+        <div className="shelves" role="tablist" aria-label="Bezorgingen">
+          {upcoming.map((d) => (
+            <button key={d.id} role="tab" aria-selected={d.id === current?.id} className={`chip ${d.id === current?.id ? 'on' : ''}`}
+              onClick={() => setPick(d.id)}>{fmtWd(d.delivers_on)} {fmtShort(d.delivers_on)}{d.status === 'ordered' ? ' · besteld' : ''}</button>
+          ))}
+        </div>
+      )}
+      {current
+        ? <AhBasket key={current.id} delivery={current} />
+        : <div className="card empty"><p className="muted">Nog geen bezorging gepland. Zodra de planner het menu maakt, staat hier het mandje voor de eerstvolgende bezorging.</p></div>}
     </>
   )
 }
@@ -180,7 +205,6 @@ function Search({ householdId, onAdd, busy }: { householdId: string; onAdd: (p: 
 /** Households without Picnic: just the list of what to buy, and a way to link Picnic. */
 /** What to do with the list, depending on where the household shops. */
 function StoreHint({ store }: { store: 'ah' | 'picnic' | null }) {
-  if (store === 'ah') return <div className="card"><p className="muted">Dit is de lijst van de planner. Zoek de producten op onder Winkelen en zet ze in je mandje; daar bestel je bij Albert Heijn.</p><a className="btn small" href="#/winkelen">Naar Winkelen</a></div>
   if (store === 'picnic') return <div className="card"><p className="muted">Koppel je Picnic-account, dan staat hier je echte Picnic-mandje.</p><a className="btn small" href="#/household">Picnic koppelen</a></div>
   return <div className="card"><p className="muted">Doen jullie boodschappen bij Albert Heijn of Picnic? Kies het onder Huishouden, dan kun je vanuit de app bestellen.</p><a className="btn small" href="#/household">Winkel kiezen</a></div>
 }
