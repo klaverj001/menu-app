@@ -1,12 +1,12 @@
-// Beheer: only for the app's admin (app_admins). Let someone sign up with their own new household, and approve
-// households for the planner. The database checks the admin on every call; this screen only hides itself.
+// Beheer: only for the app's admin (app_admins). Let someone sign up with their own new household (it gets the
+// planner straight away: being on the list is the approval) and see the households. The database checks the admin on every call; this screen only hides itself.
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { friendly } from '../lib/errors'
 import { Field, type ToastMsg } from './ui'
 
 type Allowed = { email: string; note: string | null; added_at: string; has_account: boolean }
-type House = { id: string; name: string; created_at: string; approved: boolean; profile_done: boolean; members: string[] }
+type House = { id: string; name: string; created_at: string; profile_done: boolean; members: string[] }
 type Overview = { allowed: Allowed[]; households: House[] }
 
 const ERRORS = { invalid_email: 'Dit e-mailadres klopt niet helemaal.', email_in_use: 'Er is al een account met dit adres.' }
@@ -61,18 +61,6 @@ export default function Admin({ toast }: { toast: (t: ToastMsg) => void }) {
     load()
   }
 
-  async function approve(h: House) {
-    if (!confirm(`${h.name} goedkeuren? De planner gaat dan menu's maken voor ${h.members.join(', ') || 'dit huishouden'}.`)) return
-    const { data: res, error } = await supabase.rpc('admin_approve', { p_household: h.id })
-    if (error) { toast({ text: friendly(error) }); return }
-    const invited = (res as { invited: string[] }).invited
-    toast({ text: invited.length ? `${h.name} goedgekeurd, uitgenodigd: ${invited.join(', ')}` : `${h.name} goedgekeurd` })
-    load()
-  }
-
-  const waiting = data?.households.filter((h) => !h.approved) ?? []
-  const approved = data?.households.filter((h) => h.approved) ?? []
-
   return (
     <section className="card flush">
       <div className="list-head"><h3>Beheer</h3></div>
@@ -84,22 +72,11 @@ export default function Admin({ toast }: { toast: (t: ToastMsg) => void }) {
         <button className="btn block" disabled={busy || !email.trim()}>{busy ? 'Even geduld…' : 'Toelaten'}</button>
       </form>
 
-      <div className="list-head"><h3>Wacht op goedkeuring</h3></div>
-      {waiting.length === 0 && <p className="small muted" style={{ padding: '0 16px 12px' }}>Niemand.</p>}
-      <div className="list">
-        {waiting.map((h) => (
-          <div key={h.id} className="list-row">
-            <span className="grow">{h.name}<br /><span className="small muted">{h.members.join(', ')} · {h.profile_done ? 'profiel ingevuld' : 'profiel nog niet af'}</span></span>
-            <button className="btn small" onClick={() => approve(h)}>Goedkeuren</button>
-          </div>
-        ))}
-      </div>
-
-      {approved.length > 0 && <>
-        <div className="list-head"><h3>Goedgekeurd</h3></div>
+      {!!data?.households.length && <>
+        <div className="list-head"><h3>Huishoudens</h3></div>
         <div className="list">
-          {approved.map((h) => (
-            <div key={h.id} className="list-row"><span className="grow">{h.name}<br /><span className="small muted">{h.members.join(', ')}</span></span></div>
+          {data.households.map((h) => (
+            <div key={h.id} className="list-row"><span className="grow">{h.name}<br /><span className="small muted">{[h.members.join(', '), h.profile_done ? 'profiel ingevuld' : 'profiel nog niet af'].filter(Boolean).join(' · ')}</span></span></div>
           ))}
         </div>
       </>}

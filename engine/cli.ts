@@ -372,11 +372,6 @@ async function main() {
       const hour = new Date().getHours()
       const silent = hour >= 8 && hour < 23 && Date.now() - beat > 70 * 60_000
       const problems = [...lines, ...(silent ? [{ kind: 'watcher', ok: false, text: `The watcher has been silent since ${beat ? new Date(beat).toLocaleString('nl-NL') : 'ever'}: it is not running. Start it with: Start-ScheduledTask -TaskName "Hello Klaver watcher"` }] : [])]
-      // Households waiting for Jimmy's approval (Beheer in the app): the planner does nothing for them until then.
-      // Reported every hour while they wait, not once: they can't start without him.
-      const ok = new Set(await approved())
-      const waiting = (await must(db.from('households').select('id, name, created_at'))).filter((h) => !ok.has(h.id))
-      for (const h of waiting) problems.push({ kind: 'approval', ok: false, text: `Household "${h.name}" (made ${new Date(h.created_at).toLocaleString('nl-NL')}) is waiting for approval: Huishouden > Beheer > Goedkeuren in the app.` })
       out({ problems, nothing_wrong: !problems.length })
       break
     }
