@@ -25,7 +25,7 @@ type Props = { delivery: Delivery; store: Store; householdId: string; picnicLink
 export default function StoreBasket({ delivery, store, householdId, picnicLinked }: Props) {
   const [lines, setLines] = useState<DeliveryLine[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [step, setStep] = useState<'guide' | 'confirm' | null>(null)
+  const [step, setStep] = useState<'guide' | 'again' | 'confirm' | null>(null)
   const [sending, setSending] = useState(false)
   const [tooMany, setTooMany] = useState<string[]>([])
   const [toast, setToast] = useState<ToastMsg | null>(null)
@@ -78,21 +78,28 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
   async function order() {
     if (store === 'ah') {
       if (!ahReady()) { setStep('guide'); return }
-      // AH's link only adds: send what is new since the last Bestellen on this phone, else just open the basket.
-      const add = ahStillToAdd(id, lines ?? [])
-      // It can't lower amounts either: what was sent before but is now less (or off the list) goes in the AH app.
-      const sent = ahAlreadySent(id)
-      setTooMany((lines ?? []).filter((l) => (sent[l.product.id] ?? 0) > l.count).map((l) => `${sent[l.product.id] - l.count}× ${l.product.name}`))
-      window.open(add.length ? ahBasketLink(add) : AH_BASKET, '_blank', 'noopener')
-      setAhSent(id, lines ?? [])
-      setSent(true)
-      setStep('confirm')
+      // Sent from this phone before: only the person can see what is in their AH basket now, so ask.
+      if (Object.keys(ahAlreadySent(id)).length) { setStep('again'); return }
+      toAh('all')
       return
     }
     setSending(true)
     try { await picnic.send(householdId, id); setSent(true); setStep('confirm') }
     catch (e) { setToast({ text: friendly(e, PICNIC_ERRORS) }) }
     finally { setSending(false) }
+  }
+
+  /** AH's link can only add. 'new': what is new or more since the last time; 'all': the whole list; 'open': nothing. */
+  function toAh(mode: 'new' | 'all' | 'open') {
+    const list = lines ?? []
+    const add = mode === 'all' ? ahStillToAdd(id, list, true) : mode === 'new' ? ahStillToAdd(id, list) : []
+    // Less than sent before (or taken off the list): that has to come out in the AH app.
+    const sent = ahAlreadySent(id)
+    setTooMany(mode === 'all' ? [] : list.filter((l) => (sent[l.product.id] ?? 0) > l.count).map((l) => `${sent[l.product.id] - l.count}× ${l.product.name}`))
+    window.open(add.length ? ahBasketLink(add) : AH_BASKET, '_blank', 'noopener')
+    setAhSent(id, list)
+    setSent(true)
+    setStep('confirm')
   }
 
   const head = (
@@ -186,6 +193,18 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
       {step === 'guide' && (
         <Sheet label={`Bestellen bij ${name}`} onClose={() => setStep(null)}>
           <AhFirstTime onDone={() => { setAhReady(true); setStep(null); order() }} />
+        </Sheet>
+      )}
+      {step === 'again' && (
+        <Sheet label="Opnieuw naar AH" onClose={() => setStep(null)}>
+          <div className="body top">
+            <h2>Je stuurde dit mandje al naar AH</h2>
+            <p className="muted">De app kan je AH-mandje niet zien. Wat staat er nu in?</p>
+            {ahStillToAdd(id, lines).length > 0 && <button className="btn order block" onClick={() => toAh('new')}>Alleen wat er bij kwam</button>}
+            <button className="btn block" onClick={() => toAh('all')}>Alles opnieuw toevoegen</button>
+            <p className="small muted">Kies dit als je je AH-mandje hebt leeggemaakt of er dingen uit hebt gehaald.</p>
+            <a className="btn ghost block" href={AH_BASKET} target="_blank" rel="noopener" onClick={() => setStep('confirm')}>Alleen AH-mandje openen</a>
+          </div>
         </Sheet>
       )}
       {step === 'confirm' && (

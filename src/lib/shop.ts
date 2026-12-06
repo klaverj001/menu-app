@@ -60,15 +60,15 @@ export function ahBasketLink(add: { id: string; count: number }[]) {
   return 'https://www.ah.nl/mijnlijst/add-multiple?' + add.map((a) => `p=${encodeURIComponent(a.id)}:${a.count}`).join('&')
 }
 
-/** What this phone already put in the AH basket for a delivery, so a second Bestellen only adds what is new.
- *  Kept per phone: each person orders from their own AH account. */
+/** What this phone last sent to the AH basket for a delivery. We can't see the AH basket itself, so a second
+ *  Bestellen asks what is in it now. Kept per phone: each person orders from their own AH account. */
 const sentKey = (deliveryId: string) => `ah-sent-${deliveryId}`
 export function ahAlreadySent(deliveryId: string): Record<string, number> {
   try { return JSON.parse(localStorage.getItem(sentKey(deliveryId)) ?? '{}') } catch { return {} }
 }
-/** The amounts still to add to the AH basket: what is on the list minus what was already sent. */
-export function ahStillToAdd(deliveryId: string, lines: DeliveryLine[]) {
-  const sent = ahAlreadySent(deliveryId)
+/** The amounts to add to the AH basket: what is on the list minus what was already sent (all = the whole list). */
+export function ahStillToAdd(deliveryId: string, lines: DeliveryLine[], all = false) {
+  const sent = all ? {} : ahAlreadySent(deliveryId)
   return lines.map((l) => ({ id: l.product.id, count: l.count - (sent[l.product.id] ?? 0) })).filter((a) => a.count > 0)
 }
 /** After Bestellen: remember the list as sent (or forget it, when nothing arrived at AH). */
