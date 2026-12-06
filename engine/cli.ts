@@ -45,9 +45,11 @@
 //   delivery-items <delivery-id>            what is in that basket now (count 0 = taken off by the household)
 //   link-picnic <hh> <token-file>           store a Picnic token for a household (engine only)
 //   picnic-token <hh>                       print a household's Picnic token (for the Python cart scripts)
+//   files [sub/folder] [--find text]        list files under C:/Users/Jimmy/Documents/meal-planner (scheduled runs
+//                                           can't use ls/Glob/Grep without a prompt); --find: lines containing text
 
-import { readFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 import * as webpush from 'web-push'
@@ -326,6 +328,30 @@ async function main() {
         ...d, store: hs.find((h) => h.id === d.household_id)?.store ?? null,
         empty: ['ah', 'picnic'].filter((st) => !items.some((x) => x.delivery_id === d.id && x.store === st)),
       })).filter((d) => d.empty.length))
+      break
+    }
+    case 'files': {   // read-only, and only inside the meal-planner folder
+      const root = resolve('C:/Users/Jimmy/Documents/meal-planner')
+      const sub = args[0] && !args[0].startsWith('--') ? args[0] : '.'
+      const dir = resolve(root, sub)
+      if (dir !== root && !dir.startsWith(root + sep)) fail('only inside meal-planner')
+      const find = flag('find')?.toLowerCase()
+      const skip = new Set(['.venv', 'node_modules', '.git', 'img', '__pycache__'])
+      const hits: string[] = []
+      const walk = (d: string, depth: number) => {
+        for (const name of readdirSync(d)) {
+          if (skip.has(name)) continue
+          const full = join(d, name)
+          const rel = full.slice(root.length + 1).split(sep).join('/')
+          const st = statSync(full)
+          if (st.isDirectory()) { if (!find) hits.push(rel + '/'); if (depth < 3) walk(full, depth + 1); continue }
+          if (!find) { hits.push(rel); continue }
+          if (!/\.(md|json|txt|py)$/.test(name) || st.size > 2_000_000) continue
+          readFileSync(full, 'utf8').split(/\r?\n/).forEach((line, i) => { if (line.toLowerCase().includes(find)) hits.push(`${rel}:${i + 1}: ${line.slice(0, 200)}`) })
+        }
+      }
+      walk(dir, 0)
+      console.log(hits.slice(0, 400).join('\n'))
       break
     }
     case 'delivery-items':
