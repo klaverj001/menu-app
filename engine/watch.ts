@@ -63,7 +63,7 @@ function runClaude(todo: unknown): Promise<void> {
   const prompt = `${readFileSync(join(here, 'app-check.md'), 'utf8')}\n\ntodo:\n${JSON.stringify(todo, null, 1)}\n`
   mkdirSync(join(PLANNER, 'tmp'), { recursive: true })
   return new Promise((done) => {
-    const child = spawn(CLAUDE, ['-p', '--permission-mode', 'dontAsk', '--allowedTools', ...TOOLS], { cwd: PLANNER, windowsHide: true })
+    const child = spawn(CLAUDE, ['-p', '--output-format', 'json', '--permission-mode', 'dontAsk', '--allowedTools', ...TOOLS], { cwd: PLANNER, windowsHide: true })
     let out = ''
     child.stdout.on('data', (b) => { out += b })
     child.stderr.on('data', (b) => { out += b })
@@ -76,8 +76,17 @@ function runClaude(todo: unknown): Promise<void> {
     })
     child.on('close', async (code) => {
       clearTimeout(timer)
-      const text = out.trim()
-      log(`Claude finished (${code}): ${text.split(/\r?\n/).slice(-3).join(' | ').slice(0, 400)}`)
+      // --output-format json: {result, total_cost_usd, usage, num_turns, duration_ms}. The cost is what the run would
+      // cost on the API; on Jimmy's subscription it is a measure of how much of the plan's usage it took.
+      let text = out.trim(), size = ''
+      try {
+        const j = JSON.parse(text.slice(text.indexOf('{')))
+        text = String(j.result ?? '').trim()
+        const u = j.usage ?? {}
+        const tokensIn = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
+        size = ` [${Math.round((j.duration_ms ?? 0) / 60_000)} min, ${j.num_turns} turns, ${Math.round(tokensIn / 1000)}k in, ${Math.round((u.output_tokens ?? 0) / 1000)}k out, ~$${(j.total_cost_usd ?? 0).toFixed(2)} API-equivalent]`
+      } catch { /* not JSON (an error before the run): keep the raw text */ }
+      log(`Claude finished (${code})${size}: ${text.split(/\r?\n/).slice(-3).join(' | ').slice(0, 400)}`)
       if (late) await alert('claude', `Claude took longer than ${RUN_LIMIT_MS / 60_000} minutes and was stopped. See engine/watch.log.`)
       else if (code !== 0) await alert('claude', `Claude stopped with an error (${code}): ${text.slice(-600) || 'no details'}. Expired login? See engine/watch.log.`)
       else await recovered('claude', 'Claude runs fine again.')
