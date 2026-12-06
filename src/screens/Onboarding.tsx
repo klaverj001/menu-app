@@ -46,7 +46,7 @@ export default function Onboarding({ onDone }: { onDone: (m: Member) => void }) 
             <Field label="Naam huishouden" help="Bijv. jullie achternaam"><input type="text" required maxLength={80} value={household} onChange={(e) => setHousehold(e.target.value)} /></Field>
             <button className="btn" disabled={busy}>{busy ? 'Even geduld…' : 'Huishouden maken'}</button>
             {error && <p className="error" role="alert">{error}</p>}
-            <p className="small muted">Daarna een paar korte vragen. Daar maakt de planner jullie eerste menu van.</p>
+            <p className="small muted">Daarna een paar korte vragen. Daar maakt de planner jullie eerste menu van, met de boodschappen klaar in je mandje bij Albert Heijn of Picnic.</p>
           </form>
         )}
       </div>

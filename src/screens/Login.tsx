@@ -56,7 +56,7 @@ export default function Login() {
       <div className="login-band">
         <img className="logo" src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
         <h1>Hello Klaver</h1>
-        <p>Jullie weekmenu en boodschappen, vanzelf geregeld.</p>
+        <p>Jullie weekmenu en boodschappen, vanzelf geregeld. Bestellen doe je met één tik bij Albert Heijn of Picnic.</p>
       </div>
       <div className="login-sheet">
         <form onSubmit={submit}>
