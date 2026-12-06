@@ -3,14 +3,14 @@ import type { HouseholdData } from '../lib/data'
 import type { Member } from '../lib/types'
 import { supabase } from '../lib/supabase'
 import { disablePush, enablePush, pushState, type PushState } from '../lib/push'
-import ProfileForm from '../components/ProfileForm'
+import ProfileCard from '../components/ProfileCard'
 
 export default function HouseholdScreen({ data, me, onChange }: { data: HouseholdData; me: Member; onChange: () => void }) {
   return (
     <>
       <header className="topbar"><h1>Home</h1><span className="sub">{data.household.name}</span></header>
       <Notifications householdId={data.household.id} />
-      <ProfileForm householdId={data.household.id} />
+      <ProfileCard householdId={data.household.id} />
       <People data={data} me={me} onChange={onChange} />
       <section className="card">
         <h2>Groceries</h2>

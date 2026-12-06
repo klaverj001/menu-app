@@ -179,3 +179,24 @@ label > span.lbl { color: var(--ink); font-weight: 600; }
 .chip { border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; background: #fff; cursor: pointer; font-size: 0.9rem; }
 .chip.on { background: var(--green); color: #fff; border-color: var(--green); }
 hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+
+/* profile wizard */
+.wizard { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.wizard-top { display: flex; justify-content: space-between; align-items: center; }
+.progress { height: 6px; background: var(--line); border-radius: 999px; overflow: hidden; }
+.progress > div { height: 100%; background: var(--green); transition: width 0.25s ease; }
+.wz h1 { font-size: 1.6rem; }
+.wz h3 { margin-top: 8px; }
+.wz .chip { padding: 10px 14px; font-size: 1rem; }
+.mini { flex: 1; min-width: 90px; font-size: 0.8rem; color: var(--muted); display: grid; gap: 4px; }
+.wizard-bottom { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, var(--bg) 30%); display: grid; max-width: 640px; margin: 0 auto; }
+.taste-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.taste { position: relative; padding: 0; border: 2px solid transparent; border-radius: 12px; overflow: hidden; background: var(--card); cursor: pointer; text-align: left; }
+.taste img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.taste .label { display: block; font-size: 0.72rem; padding: 4px 6px; line-height: 1.2; }
+.taste .mark { position: absolute; top: 6px; right: 6px; font-size: 1.3rem; background: var(--card); border-radius: 999px; padding: 2px 5px; }
+.taste.like { border-color: var(--green); }
+.taste.dislike { border-color: var(--danger); }
+.taste.dislike img { filter: grayscale(0.8); opacity: 0.7; }
+.profile-md { white-space: pre-wrap; font-size: 0.8rem; font-family: inherit; }

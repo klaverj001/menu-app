@@ -25,7 +25,7 @@ export default function Onboarding({ onDone }: { onDone: (m: Member) => void }) 
     }
     const { data } = await supabase.from('household_members').select('*').eq('household_id', res.data as string)
     const { data: user } = await supabase.auth.getUser()
-    location.hash = mode === 'new' ? '#/household' : '#/menu'
+    location.hash = mode === 'new' ? '#/profile' : '#/menu'
     onDone(((data ?? []) as Member[]).find((m) => m.user_id === user.user?.id)!)
   }
 
@@ -52,7 +52,7 @@ export default function Onboarding({ onDone }: { onDone: (m: Member) => void }) 
         <button className="btn" disabled={busy}>{mode === 'new' ? 'Create household' : 'Join household'}</button>
         {error && <p className="error">{error}</p>}
       </form>
-      {mode === 'new' && <p className="muted small">Next you fill in a short profile: who eats, what you like, how much you want to cook. Claude makes your first menu from that.</p>}
+      {mode === 'new' && <p className="muted small">Next, a short setup: who eats, what you like, how much you want to cook. Your first menu is made from that.</p>}
     </main>
   )
 }

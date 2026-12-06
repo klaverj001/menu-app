@@ -11,6 +11,9 @@
 //   allowed                                 emails that may sign up
 //   profile <hh>                            answers + profile_md
 //   profile-md <hh> <file.md>               store the planner's working profile
+//   to-review                               households whose finished wizard answers the planner hasn't read yet
+//   profile-review <hh> <file.md> [q.json]  after reading the answers: store what the planner understood (shown
+//                                           under Home) + follow-up questions (["question", ...]; answered ones kept)
 //   notes <hh>                              open notes
 //   reply <note-id> <text>                  mark a note done with a reply
 //   status <hh> <file.json>                 set the banner {state, headline, detail, delivers_on?}
@@ -91,10 +94,24 @@ async function main() {
       out(hs.filter((h) => !ok.has(h.id)).map((h) => ({ ...h, members: members.filter((m) => m.household_id === h.id).map((m) => m.display_name) })))
       break
     }
-    case 'approve':
+    case 'approve': {
       await must(db.from('planner_access').upsert({ household_id: args[0], note: args.slice(1).join(' ') || null }).select('household_id'))
-      out({ ok: true })
+      // people the owner listed with an email before approval: invite them now
+      const prof = await must(db.from('profiles').select('answers').eq('household_id', args[0]).maybeSingle())
+      const owner = await must(db.from('household_members').select('user_id').eq('household_id', args[0]).eq('role', 'owner').limit(1).maybeSingle())
+      const invited: string[] = []
+      for (const p of ((prof?.answers as { people?: { name: string; email?: string; me?: boolean }[] })?.people ?? [])) {
+        const email = p.email?.trim().toLowerCase()
+        if (p.me || !email || !owner) continue
+        await must(db.from('signup_allowlist').upsert({ email, note: 'invited by email' }, { ignoreDuplicates: true }).select('email'))
+        const open = await must(db.from('invites').select('code').eq('household_id', args[0]).eq('email', email).is('used_by', null).limit(1))
+        if (!open.length) await must(db.from('invites').insert({ household_id: args[0], created_by: owner.user_id, email, display_name: p.name || null,
+          expires_at: new Date(Date.now() + 60 * 864e5).toISOString() }).select('code'))
+        invited.push(email)
+      }
+      out({ ok: true, invited })
       break
+    }
     case 'allow-email':
       await must(db.from('signup_allowlist').upsert({ email: args[0].trim().toLowerCase(), note: args.slice(1).join(' ') || null }).select('email'))
       out({ ok: true })
@@ -105,6 +122,23 @@ async function main() {
     case 'profile':
       out(await must(db.from('profiles').select('*').eq('household_id', args[0]).single()))
       break
+    case 'to-review': {
+      const ok = new Set((await must(db.from('planner_access').select('household_id'))).map((r) => r.household_id))
+      const rows = await must(db.from('profiles').select('household_id, updated_at, reviewed_at, answers, questions'))
+      out(rows.filter((r) => ok.has(r.household_id) && (r.answers as { completed_at?: string })?.completed_at
+        && (!r.reviewed_at || r.updated_at > r.reviewed_at)))
+      break
+    }
+    case 'profile-review': {
+      const cur = await must(db.from('profiles').select('questions').eq('household_id', args[0]).single())
+      const answered = ((cur.questions ?? []) as { q: string; a?: string }[]).filter((q) => q.a)
+      const asked = args[2] ? (readJson(args[2]) as string[]).map((q) => ({ q })) : []
+      const now = new Date().toISOString()
+      await must(db.from('profiles').update({ profile_md: readFileSync(args[1], 'utf8'), questions: [...answered, ...asked],
+        reviewed_at: now, updated_at: now }).eq('household_id', args[0]).select('household_id'))
+      out({ ok: true, questions: asked.length })
+      break
+    }
     case 'profile-md':
       await must(db.from('profiles').update({ profile_md: readFileSync(args[1], 'utf8') }).eq('household_id', args[0]).select('household_id'))
       out({ ok: true })

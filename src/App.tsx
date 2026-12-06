@@ -9,10 +9,11 @@ import MenuScreen from './screens/Menu'
 import Shopping from './screens/Shopping'
 import Notes from './screens/Notes'
 import HouseholdScreen from './screens/Household'
+import ProfileWizard from './components/ProfileWizard'
 import { CartIcon, HomeIcon, MenuIcon, NoteIcon } from './components/Icons'
 
-type Route = 'menu' | 'shopping' | 'notes' | 'household'
-const routes: Route[] = ['menu', 'shopping', 'notes', 'household']
+type Route = 'menu' | 'shopping' | 'notes' | 'household' | 'profile'
+const routes: Route[] = ['menu', 'shopping', 'notes', 'household', 'profile']
 
 function readRoute(): Route {
   const r = location.hash.replace(/^#\/?/, '').split('?')[0]
@@ -55,6 +56,10 @@ export default function App() {
   if (!data) return <div className="app center"><p className="muted">Loading your menu…</p></div>
 
   const me = data.members.find((m) => m.user_id === userId)!
+  if (route === 'profile') {
+    return <ProfileWizard householdId={data.household.id} myName={me.display_name} myEmail={session.user.email ?? ''}
+      isOwner={me.role === 'owner'} onClose={() => { location.hash = '#/household'; reload() }} />
+  }
   return (
     <>
       <main className="app">
