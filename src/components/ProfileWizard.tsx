@@ -249,7 +249,8 @@ export default function ProfileWizard({ householdId, myName, myEmail, isOwner, s
             {delivered && <p className="small muted">De planner zet per bezorging een {label(SHOPS, a.store!)}-mandje klaar. Jij haalt weg wat je nog hebt en bestelt met één tik.{a.store === 'picnic' ? ' Koppel daarvoor je Picnic-account onder Huishouden.' : ''}</p>}
             {a.store === 'self' && <p className="small muted">Je krijgt een boodschappenlijst in het Winkelmandje.</p>}
           </div>
-          <div className="group"><h3>{delivered ? 'Bezorgdagen' : 'Boodschappendagen'}</h3>
+          <div className="group"><h3>{delivered ? 'Op welke dagen willen jullie de boodschappen laten bezorgen?' : 'Op welke dagen doen jullie boodschappen?'}</h3>
+            <p className="small muted">Elke {delivered ? 'bezorging' : 'boodschappendag'} koopt in voor de maaltijden tot de volgende. Twee dagen per week houdt alles vers.</p>
             <Chips options={DAYS} value={a.delivery_days ?? []} onPick={(v) => toggle('delivery_days', v)} multi /></div>
           {delivered && (
             <div className="group"><h3>Liefst bezorgd</h3>
