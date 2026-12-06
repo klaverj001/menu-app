@@ -4,7 +4,7 @@ import { fmtLong } from '../lib/dates'
 import { friendly } from '../lib/errors'
 import { Photo, Sheet } from './ui'
 
-type Alt = { slug: string; title: string; time_label: string | null; photo_path: string | null; kcal: number | null; protein_g: number | null; tools: string[] | null; original: boolean | null }
+type Alt = { slug: string; title: string; time_label: string | null; photo_path: string | null; kcal: number | null; protein_g: number | null; tools: string[] | null; original: boolean | null; chosen: boolean | null }
 export type SwapTarget = { planId: string; day: string; slot: 'breakfast' | 'lunch' | 'dinner'; title: string; recipe?: string }
 
 const SLOT: Record<SwapTarget['slot'], string> = { breakfast: 'ontbijt', lunch: 'lunch', dinner: 'avondeten' }
@@ -34,6 +34,7 @@ export default function SwapSheet({ target, onClose, onSwapped }: { target: Swap
   }, [target])
 
   async function pick(a: Alt) {
+    if (a.chosen) { onClose(); return }   // already on the menu: nothing to change
     setBusy(a.slug); setError(null)
     const error = await swapMeal(target, a.slug)
     setBusy(null)
@@ -61,7 +62,7 @@ export default function SwapSheet({ target, onClose, onSwapped }: { target: Swap
           {alts?.slice(0, all ? undefined : FIRST).map((a) => (
             <button key={a.slug} className={`tile ${a.original ? 'original' : ''}`} disabled={!!busy} onClick={() => pick(a)}>
               <Photo path={a.photo_path} />
-              {a.original && <span className="badge-orig">Origineel</span>}
+              {a.original && <span className="badge-orig">{a.chosen ? 'Origineel · staat op het menu' : 'Origineel'}</span>}
               <span className="t">{a.title}</span>
               <span className="m">{busy === a.slug ? 'Even veranderen…' : [a.time_label, a.kcal && `~${a.kcal} kcal`].filter(Boolean).join(' · ')}</span>
               <span className="tools">{tools(a.tools)}</span>
