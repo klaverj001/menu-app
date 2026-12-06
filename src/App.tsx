@@ -153,7 +153,7 @@ export default function App() {
     <>
       <main className="app">
         {(route === 'menu' || route === 'welcome') && <MenuScreen data={data} isOwner={me.role === 'owner'} />}
-        {route === 'shopping' && <Shopping data={data} />}
+        {route === 'shopping' && <Shopping data={data} isOwner={me.role === 'owner'} onChange={reload} />}
         {route === 'notes' && <Notes data={data} me={me} onChange={reload} />}
         {route === 'household' && <HouseholdScreen data={data} me={me} onChange={reload} />}
       </main>

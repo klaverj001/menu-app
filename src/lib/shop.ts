@@ -32,6 +32,12 @@ export async function setItemCount(deliveryId: string, store: Store, productId: 
   if (error) throw error
 }
 
+/** The household's store (owner only, by RLS). The planner keeps a basket ready for both, so switching is instant. */
+export async function setStore(householdId: string, store: Store | null) {
+  const { error } = await supabase.from('households').update({ store }).eq('id', householdId)
+  if (error) throw error
+}
+
 /** After ordering at the store (or undoing that). */
 export async function markOrdered(deliveryId: string, ordered = true) {
   const { error } = await supabase.rpc('set_delivery_ordered', { p_delivery: deliveryId, p_ordered: ordered })

@@ -3,19 +3,22 @@ import type { HouseholdData } from '../lib/data'
 import type { Delivery } from '../lib/types'
 import { euros, fmtShort, todayISO } from '../lib/dates'
 import StoreBasket from '../components/StoreBasket'
+import StoreSwitch from '../components/StoreSwitch'
 
 /** Winkelmandje: one basket per delivery at the household's store (Albert Heijn or Picnic), ordered with one
- *  button. No store chosen yet: the planner's shopping list, and a way to choose one. */
-export default function Shopping({ data }: { data: HouseholdData }) {
+ *  button, and the store switch on top. No store chosen yet: the planner's shopping list. */
+export default function Shopping({ data, isOwner, onChange }: { data: HouseholdData; isOwner: boolean; onChange: () => void }) {
   const today = todayISO()
   const upcoming = data.deliveries.filter((d) => d.delivers_on >= today && d.status !== 'skipped')
   const { store, id, picnic_linked } = data.household
-  if (store) return <Deliveries upcoming={upcoming} render={(d) => <StoreBasket key={`${d.id}-${store}`} delivery={d} store={store} householdId={id} picnicLinked={picnic_linked} />} />
+  const storeSwitch = <StoreSwitch householdId={id} store={store} isOwner={isOwner} onChange={onChange} />
+  if (store) return <Deliveries upcoming={upcoming} top={storeSwitch} render={(d) => <StoreBasket key={`${d.id}-${store}`} delivery={d} store={store} householdId={id} picnicLinked={picnic_linked} />} />
   const open = upcoming.find((d) => d.status !== 'ordered')
   return (
     <>
       <header className="topbar"><h1>Winkelmandje</h1></header>
-      <div className="card"><p className="muted">Doen jullie boodschappen bij Albert Heijn of Picnic? Kies het onder Huishouden, dan kun je vanuit de app bestellen.</p><a className="btn small" href="#/household">Winkel kiezen</a></div>
+      <div className="card"><p className="muted">Doen jullie boodschappen bij Albert Heijn of Picnic? {isOwner ? 'Kies de winkel, dan kun je vanuit de app bestellen.' : 'De eigenaar van het huishouden kiest de winkel.'}</p></div>
+      {storeSwitch}
       <PlainList delivery={open} />
       {upcoming.filter((d) => d.status === 'ordered').map((d) => (
         <details key={d.id} className="card flush ordered">
@@ -31,13 +34,14 @@ export default function Shopping({ data }: { data: HouseholdData }) {
 }
 
 /** A tab per coming delivery; it opens on the one from the menu link, else the first one still to order. */
-function Deliveries({ upcoming, render }: { upcoming: Delivery[]; render: (d: Delivery) => React.ReactNode }) {
+function Deliveries({ upcoming, top, render }: { upcoming: Delivery[]; top: React.ReactNode; render: (d: Delivery) => React.ReactNode }) {
   const asked = new URLSearchParams(location.hash.split('?')[1] ?? '').get('d')
   const [pick, setPick] = useState<string | null>(asked)
   const current = upcoming.find((d) => d.id === pick) ?? upcoming.find((d) => d.status !== 'ordered') ?? upcoming[0]
   return (
     <>
       <header className="topbar"><h1>Winkelmandje</h1></header>
+      {top}
       {upcoming.length > 1 && (
         <div className="shelves" role="tablist" aria-label="Bezorgingen">
           {upcoming.map((d) => (

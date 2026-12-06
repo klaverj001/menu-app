@@ -7,6 +7,7 @@ import { disablePush, enablePush, pushState, type PushState } from '../lib/push'
 import ProfileCard from '../components/ProfileCard'
 import PicnicLink from '../components/PicnicLink'
 import { picnic } from '../lib/picnic'
+import { setStore } from '../lib/shop'
 import { PlusIcon } from '../components/Icons'
 import { Field, Sheet, Toast, type ToastMsg } from '../components/ui'
 
@@ -33,7 +34,7 @@ export default function HouseholdScreen({ data, me, onChange }: { data: Househol
 
 const STORES = [
   { id: 'ah', label: 'Albert Heijn', text: 'De planner vult per bezorging een mandje met AH-producten (Bonus telt mee). Onder Winkelmandje zet Bestellen het in je eigen AH-mandje. Je hebt een gratis AH-account nodig, de AH-app is niet nodig.' },
-  { id: 'picnic', label: 'Picnic', text: 'De planner vult jullie Picnic-mandje. Aanpassen en bestellen doe je onder Winkelmandje.' },
+  { id: 'picnic', label: 'Picnic', text: 'De planner vult per bezorging een mandje met Picnic-producten. Onder Winkelmandje zet Bestellen het in jullie Picnic-app. Koppel daarvoor hieronder je Picnic-account.' },
   { id: null, label: 'Geen winkel', text: 'Je krijgt een boodschappenlijst onder Winkelmandje.' },
 ] as const
 
@@ -43,8 +44,7 @@ function Groceries({ data, isOwner, onChange, toast }: { data: HouseholdData; is
   const linked = data.household.picnic_linked
   async function choose(s: 'ah' | 'picnic' | null) {
     if (s === store) return
-    const { error } = await supabase.from('households').update({ store: s }).eq('id', data.household.id)
-    if (error) { toast({ text: friendly(error) }); return }
+    try { await setStore(data.household.id, s) } catch (e) { toast({ text: friendly(e) }); return }
     onChange()
     toast({ text: s ? `Jullie doen boodschappen bij ${s === 'ah' ? 'Albert Heijn' : 'Picnic'}` : 'Jullie krijgen een boodschappenlijst' })
   }

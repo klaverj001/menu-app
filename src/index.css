@@ -433,6 +433,8 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 .store-choice button { flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font: inherit; font-weight: 600; color: inherit; }
 .store-choice button.on { border-color: var(--green-700); background: var(--green-100); color: var(--green-700); }
 .store-choice button:disabled:not(.on) { opacity: 0.5; }
+.store-choice.tight { padding: 0; }
+.store-note { margin: 0 4px; }
 
 /* First-time guide for ordering at AH */
 .sheet ol.steps .btn { display: flex; width: fit-content; margin-top: 8px; }
