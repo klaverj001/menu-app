@@ -25,7 +25,7 @@ self.addEventListener('push', (event) => {
     data.body = event.data?.text() ?? ''
   }
   const base = self.registration.scope
-  event.waitUntil(
+  event.waitUntil(Promise.all([bumpBadge(), 
     self.registration.showNotification(data.title, {
       body: data.body,
       tag: data.tag,
@@ -34,8 +34,19 @@ self.addEventListener('push', (event) => {
       requireInteraction: data.urgent ?? false,
       data: { url: base + (data.url ?? '') },
     }),
-  )
+  ]))
 })
+
+// The number on the app icon, like WhatsApp: how many notifications came in since the app was last opened.
+// The count lives in a cache (a service worker keeps no memory between pushes); main.tsx clears it on open.
+const BADGE_CACHE = 'hk-badge'   // main.tsx clears it too
+async function bumpBadge() {
+  if (!('setAppBadge' in self.navigator)) return
+  const cache = await caches.open(BADGE_CACHE)
+  const n = Number(await (await cache.match('count'))?.text() ?? 0) + 1
+  await cache.put('count', new Response(String(n)))
+  await self.navigator.setAppBadge(n).catch(() => {})
+}
 
 // Where a tapped notification should take the app. iOS ignores WindowClient.navigate and often opens the
 // home-screen app at its start page, so the screen is also handed over two other ways: a message to an open

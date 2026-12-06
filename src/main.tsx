@@ -28,8 +28,13 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data?.type === 'open') { caches.open('hk-open').then((c) => c.delete('pending')); go(e.data.url) }
   })
-  pending()
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pending() })
+  // Opening the app counts as reading: the number on the icon goes away (sw.ts bumpBadge).
+  const seen = () => {
+    caches.open('hk-badge').then((c) => c.delete('count'))
+    if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => {})
+  }
+  pending(); seen()
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pending(); seen() } })
 }
 
 createRoot(document.getElementById('root')!).render(
