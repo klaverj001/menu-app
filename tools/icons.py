@@ -6,13 +6,13 @@ G=(31,58,46); CREAM=(246,242,234); ORANGE=(217,119,43)
 import math
 LEAF=(78,150,74)
 def clover(d, cx, cy, R, col, gap=None):
-    """Four-leaf clover: four heart-shaped leaves with a small gap between them, and a stem."""
-    lr = R*0.25
+    """Four-leaf clover: four heart-shaped leaves apart from each other, and a stem."""
+    lr = R*0.22
     for k in range(4):
         a = math.radians(45 + 90*k)
         ux, uy = math.cos(a), math.sin(a)       # outward
         px, py = -uy, ux                         # sideways
-        dist = R*0.58
+        dist = R*0.60
         for s_ in (-1, 1):
             x = cx + ux*dist + px*lr*0.80*s_
             y = cy + uy*dist + py*lr*0.80*s_
@@ -25,15 +25,10 @@ def clover(d, cx, cy, R, col, gap=None):
         if gap is not None:
             nx, ny = cx + ux*(dist+lr*0.95), cy + uy*(dist+lr*0.95)
             d.polygon([(nx-ux*lr*0.55, ny-uy*lr*0.55), (nx+px*lr*0.35, ny+py*lr*0.35), (nx-px*lr*0.35, ny-py*lr*0.35)], fill=gap)
-    if gap is not None:   # thin gaps between the leaves
-        w = max(2, int(R*0.06))
-        for k in range(4):
-            a = math.radians(90*k)
-            d.line([(cx + math.cos(a)*R*0.16, cy + math.sin(a)*R*0.16), (cx + math.cos(a)*R*1.0, cy + math.sin(a)*R*1.0)], fill=gap, width=w)
     w = R*0.08
     pts = [(cx + R*0.03*t + R*0.22*t*t, cy + R*0.18 + R*0.85*t) for t in [i/20 for i in range(21)]]
     d.line(pts, fill=col, width=int(w), joint="curve")
-    d.ellipse([cx-R*0.12, cy-R*0.12, cx+R*0.12, cy+R*0.12], fill=col)
+    d.ellipse([cx-R*0.1, cy-R*0.1, cx+R*0.1, cy+R*0.1], fill=col)
 def icon(size, maskable=False, transparent_bg=False):
     S=size*4
     im=Image.new("RGBA",(S,S),(0,0,0,0) if transparent_bg else G+(255,))
