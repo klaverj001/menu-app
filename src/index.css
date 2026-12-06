@@ -405,3 +405,5 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
 .order-bar .btn { min-height: 56px; font-size: 17px; box-shadow: var(--shadow-float); }
 details.ordered > summary { list-style: none; cursor: pointer; }
 details.ordered > summary::-webkit-details-marker { display: none; }
+.pill.diet.off { background: var(--card); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.pill.diet.off::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }

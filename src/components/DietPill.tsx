@@ -4,7 +4,7 @@ import { friendly } from '../lib/errors'
 import type { Answers } from '../lib/profile'
 import { Sheet } from './ui'
 
-/** Small "Dieetmodus" pill on the menu while it is on; tap it to switch it off (or back on). */
+/** Small "Dieetmodus" pill on the menu, on or off; tap it to switch. */
 export default function DietPill({ householdId, onToast }: { householdId: string; onToast: (text: string) => void }) {
   const [answers, setAnswers] = useState<Answers | null>(null)
   const [open, setOpen] = useState(false)
@@ -14,7 +14,7 @@ export default function DietPill({ householdId, onToast }: { householdId: string
       .then(({ data }) => { if (data) setAnswers(data.answers as Answers) })
   }, [householdId])
 
-  if (!answers?.diet_mode && !open) return null
+  if (!answers) return null
 
   async function set(on: boolean) {
     const next = { ...answers!, diet_mode: on }
@@ -26,7 +26,7 @@ export default function DietPill({ householdId, onToast }: { householdId: string
 
   return (
     <>
-      <button className="pill diet" onClick={() => setOpen(true)}>Dieetmodus</button>
+      <button className={`pill diet ${answers.diet_mode ? '' : 'off'}`} onClick={() => setOpen(true)}>{answers.diet_mode ? 'Dieetmodus aan' : 'Dieetmodus uit'}</button>
       {open && (
         <Sheet label="Dieetmodus" onClose={() => setOpen(false)}>
           <div className="body top stack" style={{ gap: 12 }}>
