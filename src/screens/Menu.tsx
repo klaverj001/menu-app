@@ -26,7 +26,8 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
   const today = todayISO()
 
   const visible = useMemo(() => data.days.filter((d) => showPast || d.day >= today), [data.days, showPast, today])
-  // The planner is reading the profile or making the first menu (set by the app check; stale after an hour).
+  // The planner is reading the profile or making the first menu (set by the app check for that run; stale after an hour).
+  // The menu stays hidden until the run is done, so it appears together with its baskets, never half-built.
   const working = !!data.status && ['planning', 'reading'].includes(data.status.state)
     && Date.now() - Date.parse(data.status.updated_at) < 3600_000
   const weeks = useMemo(() => {
@@ -88,10 +89,10 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
       </header>
       <StatusBanner data={data} />
       <NewMenuBanner notes={data.notes} />
-      {plan && weeks.length > 0 && <NewMenu plan={plan} notes={data.notes} toast={setToast} />}
+      {plan && weeks.length > 0 && !working && <NewMenu plan={plan} notes={data.notes} toast={setToast} />}
       <InstallHint />
 
-      {weeks.length === 0 && working && (
+      {working && (
         <div className="card empty" role="status">
           <span className="spinner" aria-hidden="true" />
           <h2>{data.status!.state === 'reading' ? 'De planner leest jullie profiel' : 'De planner maakt jullie menu'}</h2>
@@ -110,7 +111,7 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
         </div>
       )}
 
-      {weeks.map((w) => (
+      {!working && weeks.map((w) => (
         <section key={w.name + w.days[0].day} className="section">
           <div className="week-title"><h3>{w.name}</h3>{w.theme && <span className="theme">{w.theme}</span>}</div>
           {w.days.map((d) => {

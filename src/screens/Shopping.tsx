@@ -31,7 +31,7 @@ function Deliveries({ upcoming, top, doneLabel, working, render }: { upcoming: D
     <>
       <header className="topbar"><h1>Winkelmandje</h1></header>
       {top}
-      {upcoming.length > 1 && (
+      {upcoming.length > 1 && !working && (
         <div className="shelves" role="tablist" aria-label="Boodschappendagen">
           {upcoming.map((d) => (
             <button key={d.id} role="tab" aria-selected={d.id === current?.id} className={`chip ${d.id === current?.id ? 'on' : ''}`}
@@ -39,7 +39,7 @@ function Deliveries({ upcoming, top, doneLabel, working, render }: { upcoming: D
           ))}
         </div>
       )}
-      {current
+      {current && !working
         ? render(current)
         : working
           ? <div className="card empty" role="status"><span className="spinner" aria-hidden="true" /><h2>De planner zet je boodschappen klaar</h2>
