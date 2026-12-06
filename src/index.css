@@ -192,6 +192,10 @@ input:disabled { background: var(--green-50); color: var(--muted); }
 
 .week-title { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .week-title .theme { color: var(--muted); font-size: 14px; }
+.week-wishes { display: grid; gap: 8px; }
+.week-wishes .wish { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--radius-card); background: var(--order-soft); color: var(--order-ink); }
+.week-wishes .wish.done { background: transparent; border: 1px solid var(--order-soft); color: inherit; }
+.week-wishes .wish-add { justify-self: start; }
 .day { display: grid; gap: 12px; scroll-margin-top: calc(env(safe-area-inset-top) + 88px); }
 .day-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; }
 .day.past .photo { filter: grayscale(0.6); }

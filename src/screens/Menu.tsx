@@ -10,6 +10,7 @@ import RecipeSheet from '../components/RecipeSheet'
 import InstallHint from '../components/InstallHint'
 import SwapSheet, { type SwapTarget } from '../components/SwapSheet'
 import NewMenu, { NewMenuBanner } from '../components/NewMenu'
+import WeekWish from '../components/WeekWish'
 import { BagIcon, ClockIcon, FlameIcon, SwapIcon } from '../components/Icons'
 import { Photo, Sheet, Toast, type ToastMsg } from '../components/ui'
 
@@ -114,6 +115,7 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
       {!working && weeks.map((w) => (
         <section key={w.name + w.days[0].day} className="section">
           <div className="week-title"><h3>{w.name}</h3>{w.theme && <span className="theme">{w.theme}</span>}</div>
+          <WeekWish householdId={data.household.id} days={w.days} notes={data.notes} today={today} ordered={ordered} toast={setToast} />
           {w.days.map((d) => {
             const note = awayNote(d.day)
             const away = d.away || !!note
