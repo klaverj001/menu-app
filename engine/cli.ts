@@ -19,6 +19,7 @@
 //   status <hh> <file.json>                 set the banner {state, headline, detail, delivers_on?}
 //   delivery <hh> <file.json>               upsert a delivery by date (see Delivery in src/lib/types.ts)
 //   deliveries <hh>                         upcoming deliveries
+//   skip-delivery <delivery-id>             mark a delivery that won't happen as skipped (not an ordered one)
 //   import-plan <hh> <file.json>            write a plan: {period_label, starts_on, ends_on, status, notes,
 //                                           days:[{day, week_name, theme, breakfast, lunch, dinner, away}],
 //                                           recipes:{slug:{title, time_label, serves, ingredients, steps, kcal, protein_g, meals}}}
@@ -100,6 +101,9 @@ async function must<T>(p: PromiseLike<{ data: T; error: { message: string } | nu
 type Line = { product_id: string; count: number; for_item?: string | null }
 
 const KLAVER_HAYDEN = '5422091d-037e-4dcf-8454-cca553ce0337'
+/** Ordering online: a delivery has to be ordered at least this many days ahead (also the rule for "Ander menu",
+ *  see new_menu_state in the database). */
+const ORDER_LEAD_DAYS = 2
 const LOCK_MS = 60 * 60_000   // an app-check run holding the work for longer than this is considered dead
 
 /** Households the planner may plan for. */
@@ -184,6 +188,33 @@ async function checkData() {
     if (noCovers.length) problems.push(`${h.name}: shopping days without covers_from/covers_to: ${noCovers.join(', ')}`)
   }
   return problems
+}
+
+/** Deliveries whose order window passed without an order (online households only). With days left to buy for, the
+ *  order moves to the first date that can still be ordered (`move_to`) and covers only the days from there: the
+ *  planner makes that list (app check part B0). With less than two days left, the delivery is skipped here, without AI. */
+async function missedOrders() {
+  const local = (ms: number) => new Date(ms).toLocaleDateString('sv-SE')
+  const today = local(Date.now()), moveTo = local(Date.now() + ORDER_LEAD_DAYS * 864e5)
+  const ok = await approved()
+  const hs = await must(db.from('households').select('id, name, store').in('id', ok).not('store', 'is', null))
+  const ds = await must(db.from('deliveries').select('id, household_id, delivers_on, covers_from, covers_to')
+    .in('household_id', hs.map((h) => h.id)).not('status', 'in', '(ordered,skipped)')
+    .gte('delivers_on', today).lt('delivers_on', moveTo))
+  const missed: Record<string, unknown>[] = []
+  for (const d of ds) {
+    const name = hs.find((h) => h.id === d.household_id)!.name
+    const day = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })
+    // Less than two days left to buy for: not worth a delivery (and its fee); they shop for those days themselves.
+    if (!d.covers_to || d.covers_to <= moveTo) {
+      await must(db.from('deliveries').update({ status: 'skipped' }).eq('id', d.id).select('id'))
+      await push(d.household_id, `Bezorging ${day(d.delivers_on)} niet besteld`,
+        'Daarvoor is het nu te laat om te bestellen. Doe de boodschappen voor die dagen zelf. Wel besteld? Laat het ons weten met een notitie.', { tag: 'order', url: '#/shopping' })
+      continue
+    }
+    missed.push({ delivery_id: d.id, household_id: d.household_id, name, delivers_on: d.delivers_on, covers_from: d.covers_from, covers_to: d.covers_to, move_to: moveTo })
+  }
+  return missed
 }
 
 /** Deliveries still to order with an empty basket for a store (`empty`), so switching store always finds one. */
@@ -331,6 +362,13 @@ async function main() {
       out(row)
       break
     }
+    case 'skip-delivery': {   // a delivery that won't happen (moved or not ordered); never an ordered one
+      const d = await must(db.from('deliveries').select('status').eq('id', args[0]).single())
+      if (d.status === 'ordered') fail('this delivery is already ordered')
+      await must(db.from('deliveries').update({ status: 'skipped' }).eq('id', args[0]).select('id'))
+      out({ ok: true })
+      break
+    }
     case 'deliveries':
       out(await must(db.from('deliveries').select('*').eq('household_id', args[0]).gte('delivers_on', new Date(Date.now() - 864e5).toISOString().slice(0, 10)).order('delivers_on')))
       break
@@ -407,6 +445,7 @@ async function main() {
         notes: [...new Set(notes.map((n) => n.household_id))].map((id) => ({ id, name: name(id), open: notes.filter((n) => n.household_id === id).length })),
         to_fill: (await toFill()).map((d) => ({ delivery_id: d.id, household_id: d.household_id, name: name(d.household_id), delivers_on: d.delivers_on, empty: d.empty })),
         to_review: profiles.filter((p) => done(p) && (!p.reviewed_at || p.updated_at > p.reviewed_at)).map((p) => ({ id: p.household_id, name: name(p.household_id) })),
+        missed: await missedOrders(),
         first_menu: profiles.filter((p) => p.household_id !== KLAVER_HAYDEN && done(p) && p.reviewed_at && !plans.some((x) => x.household_id === p.household_id))
           .map((p) => ({ id: p.household_id, name: name(p.household_id) })),
       }
