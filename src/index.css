@@ -221,7 +221,7 @@ input:disabled { background: var(--green-50); color: var(--muted); }
 .sheet-backdrop { position: fixed; inset: 0; background: rgba(20, 35, 26, 0.45); display: flex; align-items: flex-end; justify-content: center; z-index: 30; animation: fade 0.2s ease-out; }
 .sheet {
   position: relative; background: var(--card); width: 100%; max-width: 640px; max-height: 92dvh; overflow: auto; overscroll-behavior: contain;
-  border-radius: 24px 24px 0 0; box-shadow: var(--shadow-float); padding-bottom: calc(env(safe-area-inset-bottom) + 20px);
+  border-radius: 24px 24px 0 0; box-shadow: var(--shadow-float); padding-bottom: calc(env(safe-area-inset-bottom) + 36px);
   animation: up 0.25s ease-out;
 }
 .sheet .handle { position: absolute; top: 8px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 99px; background: #d5ddd7; z-index: 2; }
