@@ -1,5 +1,6 @@
 // Winkelen: our own copy of the store's range (kept fresh by the catalog-sync function) and our own
-// basket per household. Nothing here talks to the store; "Bestellen" will send the basket later.
+// basket per household. Only the `ah` function talks to the store: linking an account and "Bestellen",
+// which puts the basket on the household's AH list. Ordering itself happens in the AH app.
 import { supabase } from './supabase'
 
 export const STORE = 'ah'
@@ -62,3 +63,30 @@ export const priceToday = (p: StoreProduct, today: string) => (p.was_cents != nu
 
 export const basketTotal = (lines: BasketLine[], today: string) => lines.reduce((s, l) => s + priceToday(l.product, today) * l.count, 0)
 export const basketCount = (lines: BasketLine[]) => lines.reduce((s, l) => s + l.count, 0)
+
+/** The household's AH account link, through the `ah` edge function (the AH key stays on the server). */
+async function ahCall<T>(householdId: string, action: 'start' | 'unlink' | 'send'): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('ah', { body: { household_id: householdId, action } })
+  if (error) {
+    const ctx = (error as { context?: Response }).context
+    const code = ctx ? await ctx.json().then((b) => b?.error).catch(() => null) : null
+    throw new Error(code ?? error.message)
+  }
+  return data as T
+}
+
+export const ah = {
+  /** Opens AH's own login page through our relay; it comes back to Huishouden with ?ah=ok or ?ah=fout. */
+  link: async (hh: string) => { location.href = (await ahCall<{ url: string }>(hh, 'start')).url },
+  unlink: (hh: string) => ahCall(hh, 'unlink'),
+  send: (hh: string) => ahCall<{ sent: number }>(hh, 'send'),
+}
+
+/** Where the list is waiting; on a phone with the AH app this opens the app. */
+export const AH_LIST = 'https://www.ah.nl/mijnlijst'
+
+export const AH_ERRORS = {
+  ah_not_linked: 'Albert Heijn is nog niet gekoppeld. Koppel het onder Huishouden.',
+  ah_login_expired: 'De koppeling met Albert Heijn is verlopen. Koppel opnieuw onder Huishouden.',
+  ah_error: 'Albert Heijn reageert even niet. Probeer het straks opnieuw.',
+}

@@ -3,7 +3,7 @@ import type { HouseholdData } from '../lib/data'
 import { euros, todayISO } from '../lib/dates'
 import { friendly } from '../lib/errors'
 import { supabase } from '../lib/supabase'
-import { STORE_NAME, activeDeal, basketCount, basketTotal, priceToday, loadAisles, loadBasket, searchProducts, setCount, type Aisle, type BasketLine, type StoreProduct } from '../lib/shop'
+import { AH_ERRORS, AH_LIST, STORE_NAME, ah, activeDeal, basketCount, basketTotal, priceToday, loadAisles, loadBasket, searchProducts, setCount, type Aisle, type BasketLine, type StoreProduct } from '../lib/shop'
 import { BackIcon, ChevronIcon, CloseIcon, PlusIcon } from '../components/Icons'
 import { Sheet, Toast, type ToastMsg } from '../components/ui'
 
@@ -37,6 +37,16 @@ export default function Winkelen({ data }: { data: HouseholdData }) {
     })
     try { await setCount(hh, p.id, count) } catch (e) { setBasket(before); setToast({ text: friendly(e) }) }
   }
+
+  /** Puts the basket on the household's AH list; ordering and the delivery slot happen in the AH app. */
+  async function order() {
+    try {
+      const { sent } = await ah.send(hh)
+      setBasket([]); setShowBasket(false)
+      setToast({ text: `${sent} producten staan op je lijst in de AH-app. Kies daar een bezorgmoment en bestel.` })
+      window.open(AH_LIST, '_blank')
+    } catch (e) { setToast({ text: friendly(e, AH_ERRORS) }); reload() }
+  }
   const countOf = (id: string) => basket.find((l) => l.product.id === id)?.count ?? 0
   const row = (p: StoreProduct) => <ProductRow key={p.id} p={p} count={countOf(p.id)} onChange={(n) => change(p, n)} />
 
@@ -66,7 +76,8 @@ export default function Winkelen({ data }: { data: HouseholdData }) {
           </button>
         </div>
       )}
-      {showBasket && <BasketSheet lines={basket} onChange={change} onClose={() => setShowBasket(false)} />}
+      {showBasket && <BasketSheet lines={basket} onChange={change} onClose={() => setShowBasket(false)} linked={data.household.ah_linked}
+        onOrder={order} />}
       <Toast msg={toast} onDone={clearToast} />
     </>
   )
@@ -147,7 +158,10 @@ function ProductRow({ p, count, onChange }: { p: StoreProduct; count: number; on
   )
 }
 
-function BasketSheet({ lines, onChange, onClose }: { lines: BasketLine[]; onChange: (p: StoreProduct, n: number) => void; onClose: () => void }) {
+function BasketSheet({ lines, onChange, onClose, linked, onOrder }: {
+  lines: BasketLine[]; onChange: (p: StoreProduct, n: number) => void; onClose: () => void; linked: boolean; onOrder: () => Promise<void>
+}) {
+  const [busy, setBusy] = useState(false)
   return (
     <Sheet label="Mandje" onClose={onClose}>
       <h2>Mandje</h2>
@@ -155,8 +169,16 @@ function BasketSheet({ lines, onChange, onClose }: { lines: BasketLine[]; onChan
       <div className="basket">
         {lines.map((l) => <ProductRow key={l.product.id} p={l.product} count={l.count} onChange={(n) => onChange(l.product, n)} />)}
       </div>
-      <button className="btn order block" disabled>Bestellen bij {STORE_NAME}</button>
-      <p className="small muted" style={{ textAlign: 'center' }}>Binnenkort: koppel je {STORE_NAME}-account onder Huishouden, dan zet Bestellen dit mandje in je {STORE_NAME}-app.</p>
+      {linked
+        ? <>
+          <button className="btn order block" disabled={busy || !lines.length} onClick={async () => { setBusy(true); await onOrder(); setBusy(false) }}>
+            {busy ? 'Even geduld…' : `Op mijn ${STORE_NAME}-lijst zetten`}</button>
+          <p className="small muted" style={{ textAlign: 'center' }}>Daarna kies je in de AH-app een bezorgmoment en bestel je zelf.</p>
+        </>
+        : <>
+          <a className="btn order block" href="#/household">{STORE_NAME} koppelen</a>
+          <p className="small muted" style={{ textAlign: 'center' }}>Koppel je {STORE_NAME}-account onder Huishouden, dan zet je dit mandje met één tik in je AH-app.</p>
+        </>}
     </Sheet>
   )
 }

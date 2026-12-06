@@ -7,6 +7,7 @@ import { disablePush, enablePush, pushState, type PushState } from '../lib/push'
 import ProfileCard from '../components/ProfileCard'
 import PicnicLink from '../components/PicnicLink'
 import { picnic } from '../lib/picnic'
+import { ah } from '../lib/shop'
 import { PlusIcon } from '../components/Icons'
 import { Field, Sheet, Toast, type ToastMsg } from '../components/ui'
 
@@ -21,12 +22,50 @@ export default function HouseholdScreen({ data, me, onChange }: { data: Househol
       <People data={data} me={me} onChange={onChange} toast={setToast} />
       <ProfileCard householdId={data.household.id} />
       <Notifications householdId={data.household.id} />
+      <AlbertHeijn data={data} onChange={onChange} toast={setToast} />
       <Groceries data={data} onChange={onChange} toast={setToast} />
       <section className="card flush">
         <button className="btn danger-text block" onClick={() => supabase.auth.signOut()}>Uitloggen</button>
       </section>
       <Toast msg={toast} onDone={clearToast} />
     </>
+  )
+}
+
+function AlbertHeijn({ data, onChange, toast }: { data: HouseholdData; onChange: () => void; toast: (t: ToastMsg) => void }) {
+  const [busy, setBusy] = useState(false)
+  const linked = data.household.ah_linked
+  // Back from the AH login page: #/household?ah=ok or ?ah=fout.
+  useEffect(() => {
+    const r = new URLSearchParams(location.hash.split('?')[1] ?? '').get('ah')
+    if (!r) return
+    history.replaceState(null, '', '#/household')
+    onChange()
+    toast({ text: r === 'ok' ? 'Albert Heijn is gekoppeld' : 'Koppelen met Albert Heijn lukte niet. Probeer het opnieuw.' })
+  }, [onChange, toast])
+  async function link() {
+    setBusy(true)
+    try { await ah.link(data.household.id) } catch (e) { toast({ text: friendly(e) }); setBusy(false) }
+  }
+  async function unlink() {
+    if (!confirm('Albert Heijn ontkoppelen? Dan kun je het mandje niet meer naar je AH-app sturen.')) return
+    try { await ah.unlink(data.household.id); onChange(); toast({ text: 'Albert Heijn ontkoppeld' }) } catch (e) { toast({ text: friendly(e) }) }
+  }
+  return (
+    <section className="card flush">
+      <div className="list-head"><h3>Albert Heijn</h3></div>
+      <div className="list-row">
+        <span className="grow">{linked ? 'Albert Heijn is gekoppeld' : 'Albert Heijn is niet gekoppeld'}<br />
+          <span className="small muted">{linked
+            ? 'Het mandje onder Winkelen zet je met één tik op je lijst in de AH-app. Bestellen doe je daar zelf.'
+            : 'Je logt in op de echte inlogpagina van AH. Je wachtwoord gaat alleen door naar AH en wordt nergens bewaard; wij bewaren alleen een sleutel om je lijst te vullen.'}</span></span>
+      </div>
+      <div style={{ padding: '0 16px 16px' }}>
+        {linked
+          ? <button className="btn ghost small" onClick={unlink}>Ontkoppelen</button>
+          : <button className="btn small" disabled={busy} onClick={link}>{busy ? 'Even geduld…' : 'Albert Heijn koppelen'}</button>}
+      </div>
+    </section>
   )
 }
 
