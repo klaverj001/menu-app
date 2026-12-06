@@ -120,7 +120,7 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
         <div className="card done-card">
           <span className="done-check"><CheckIcon /></span>
           <h3>Besteld bij {name}</h3>
-          <p className="small muted">{basketCount(kept)} producten · {euros(basketTotal(kept, day))} · bezorging {fmtLong(day)}</p>
+          <p className="small muted">{basketCount(kept)} producten · {euros(basketTotal(kept, day))} · bezorging {fmtShort(day)}</p>
           <button className="btn ghost small" onClick={() => setOrdered(false)}>Toch niet besteld</button>
         </div>
         <details className="card flush ordered">
