@@ -1,26 +1,39 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { HouseholdData } from '../lib/data'
 import type { Member } from '../lib/types'
 import { supabase } from '../lib/supabase'
+import { friendly } from '../lib/errors'
 import { disablePush, enablePush, pushState, type PushState } from '../lib/push'
 import ProfileCard from '../components/ProfileCard'
+import { PlusIcon } from '../components/Icons'
+import { Field, Sheet, Toast, type ToastMsg } from '../components/ui'
+
+export const initials = (name: string) => name.trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
 
 export default function HouseholdScreen({ data, me, onChange }: { data: HouseholdData; me: Member; onChange: () => void }) {
+  const [toast, setToast] = useState<ToastMsg | null>(null)
+  const clearToast = useCallback(() => setToast(null), [])
   return (
     <>
-      <header className="topbar"><h1>Home</h1><span className="sub">{data.household.name}</span></header>
-      <Notifications householdId={data.household.id} />
+      <header className="topbar"><h1>Huishouden</h1><span className="sub">{data.household.name}</span></header>
+      <People data={data} me={me} onChange={onChange} toast={setToast} />
       <ProfileCard householdId={data.household.id} />
-      <People data={data} me={me} onChange={onChange} />
-      <section className="card">
-        <h2>Groceries</h2>
-        <p className="small muted">
+      <Notifications householdId={data.household.id} />
+      <section className="card flush">
+        <div className="list-head"><h3>Boodschappen</h3></div>
+        <div className="list-row">
+          <span className="grow">{data.household.picnic_linked ? 'Picnic gekoppeld' : 'Eigen boodschappen'}</span>
+        </div>
+        <p className="small muted" style={{ padding: '0 16px 16px' }}>
           {data.household.picnic_linked
-            ? 'Linked to Picnic: Claude fills your Picnic cart; you choose the slot and tap order in the Picnic app.'
-            : 'Not linked to Picnic: you get a shopping list in the Groceries tab.'}
+            ? 'De planner vult jullie Picnic-mandje. Jij kiest een bezorgmoment en bestelt in de Picnic-app.'
+            : 'Je krijgt een boodschappenlijst onder Boodschappen.'}
         </p>
       </section>
-      <button className="btn ghost" onClick={() => supabase.auth.signOut()}>Log out</button>
+      <section className="card flush">
+        <button className="btn danger-text block" onClick={() => supabase.auth.signOut()}>Uitloggen</button>
+      </section>
+      <Toast msg={toast} onDone={clearToast} />
     </>
   )
 }
@@ -33,72 +46,108 @@ function Notifications({ householdId }: { householdId: string }) {
   async function toggle() {
     setError(null)
     try { setState(state === 'on' ? await disablePush() : await enablePush(householdId)) }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    catch (e) { setError(friendly(e)) }
   }
 
   return (
-    <section className="card">
-      <div className="spread">
-        <h2>Notifications</h2>
-        {state === 'on' && <span className="badge">On</span>}
-      </div>
-      {state === 'needs-install' && <p className="small">On iPhone, notifications only work from the home screen: in Safari tap <b>Share</b> → <b>Add to Home Screen</b>, then open Hello Klaver from there.</p>}
-      {state === 'unsupported' && <p className="small muted">This browser can't show notifications.</p>}
-      {state === 'denied' && <p className="small">Notifications are blocked for Hello Klaver. Allow them in your phone's settings for this app.</p>}
+    <section className="card flush">
+      <div className="list-head"><h3>Meldingen</h3></div>
       {(state === 'off' || state === 'on') && (
-        <>
-          <p className="small muted">When to order, new menus, and replies to your notes. Each phone turns this on once.</p>
-          <button className={`btn ${state === 'on' ? 'ghost' : ''}`} onClick={toggle}>{state === 'on' ? 'Turn off on this phone' : 'Turn on notifications'}</button>
-        </>
+        <label className="list-row" style={{ cursor: 'pointer' }}>
+          <span className="grow">Meldingen op deze telefoon</span>
+          <input type="checkbox" className="switch" role="switch" checked={state === 'on'} onChange={toggle} />
+        </label>
       )}
-      {error && <p className="error">{error}</p>}
+      <p className="small muted" style={{ padding: '4px 16px 16px' }}>
+        {state === 'needs-install' && <>Op iPhone werken meldingen alleen vanaf je beginscherm: tik in Safari op <b>Deel</b> en dan <b>Zet op beginscherm</b>.</>}
+        {state === 'unsupported' && 'Deze browser kan geen meldingen tonen.'}
+        {state === 'denied' && 'Meldingen staan uit voor Hello Klaver. Zet ze aan in de instellingen van je telefoon.'}
+        {(state === 'off' || state === 'on') && 'Een seintje als je moet bestellen, bij een nieuw menu en bij een antwoord.'}
+      </p>
+      {error && <p className="error" style={{ padding: '0 16px 16px' }}>{error}</p>}
     </section>
   )
 }
 
-function People({ data, me, onChange }: { data: HouseholdData; me: Member; onChange: () => void }) {
-  const [code, setCode] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const link = code ? `${location.origin}${import.meta.env.BASE_URL}#/?invite=${code}` : ''
-
-  async function invite() {
-    setError(null)
-    const { data: c, error } = await supabase.rpc('create_invite', { p_household: data.household.id })
-    if (error) setError(error.message)
-    else setCode(c as string)
-  }
-
-  async function share() {
-    const text = `Join our household in Hello Klaver: open ${link} and use invite code ${code}`
-    if (navigator.share) await navigator.share({ title: 'Hello Klaver invite', text }).catch(() => {})
-    else await navigator.clipboard.writeText(text)
-  }
+function People({ data, me, onChange, toast }: { data: HouseholdData; me: Member; onChange: () => void; toast: (t: ToastMsg) => void }) {
+  const [inviting, setInviting] = useState(false)
+  const owner = me.role === 'owner'
 
   async function remove(m: Member) {
-    if (!confirm(`Remove ${m.display_name} from ${data.household.name}?`)) return
-    await supabase.from('household_members').delete().match({ household_id: m.household_id, user_id: m.user_id })
+    if (!confirm(`${m.display_name} uit ${data.household.name} halen?`)) return
+    const { error } = await supabase.from('household_members').delete().match({ household_id: m.household_id, user_id: m.user_id })
+    if (error) toast({ text: friendly(error) })
     onChange()
   }
 
   return (
-    <section className="card">
-      <h2>People</h2>
-      {data.members.map((m) => (
-        <div key={m.user_id} className="spread">
-          <span>{m.display_name}{m.user_id === me.user_id ? ' (you)' : ''}{m.role === 'owner' ? ' · owner' : ''}</span>
-          {me.role === 'owner' && m.user_id !== me.user_id && <button className="btn ghost small" onClick={() => remove(m)}>Remove</button>}
-        </div>
-      ))}
-      {me.role === 'owner' && (
-        code ? (
-          <div className="stack">
-            <p className="small">Invite code (valid 14 days, one person): <b style={{ fontSize: '1.1rem', letterSpacing: '0.05em' }}>{code}</b></p>
-            <button className="btn secondary" onClick={share}>Share invite</button>
+    <section className="card flush">
+      <div className="list-head"><h3>Wie eet mee</h3></div>
+      <div className="list">
+        {data.members.map((m) => (
+          <div key={m.user_id} className="list-row">
+            <span className="avatar lg">{initials(m.display_name)}</span>
+            <span className="grow">{m.display_name}{m.user_id === me.user_id ? ' (jij)' : ''}</span>
+            {owner && m.user_id !== me.user_id && <button className="btn ghost small" style={{ color: 'var(--danger)' }} onClick={() => remove(m)}>Verwijderen</button>}
           </div>
-        ) : <button className="btn secondary" onClick={invite}>Invite someone to this household</button>
-      )}
-      <p className="small muted">Family with their own kitchen? They start their own household with this app and get their own menu.</p>
-      {error && <p className="error">{error}</p>}
+        ))}
+        {owner && (
+          <button className="list-row" style={{ color: 'var(--green-700)', fontWeight: 600 }} onClick={() => setInviting(true)}>
+            <span className="avatar lg"><PlusIcon /></span><span className="grow">Iemand uitnodigen</span>
+          </button>
+        )}
+      </div>
+      {inviting && <InviteSheet householdId={data.household.id} onClose={() => setInviting(false)} toast={toast} />}
     </section>
+  )
+}
+
+/** The invite message people get (WhatsApp, mail…). */
+export async function shareInvite(name: string, email: string): Promise<'shared' | 'copied'> {
+  const app = `${location.origin}${import.meta.env.BASE_URL}`
+  const text = `Hoi ${name}! Doe je mee met ons weekmenu? Open ${app}, zet Hello Klaver op je beginscherm en log in met ${email} en een zelfgekozen wachtwoord.`
+  if (navigator.share) { await navigator.share({ title: 'Hello Klaver', text }).catch(() => {}); return 'shared' }
+  await navigator.clipboard.writeText(text)
+  return 'copied'
+}
+
+function InviteSheet({ householdId, onClose, toast }: { householdId: string; onClose: () => void; toast: (t: ToastMsg) => void }) {
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function invite(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true); setError(null)
+    const { error } = await supabase.rpc('invite_by_email', { p_household: householdId, p_email: email.trim(), p_name: name.trim() })
+    setBusy(false)
+    if (error) { setError(friendly(error, { household_not_approved: 'Jullie huishouden wacht nog op goedkeuring. Probeer het later nog eens.', invalid_email: 'Dit e-mailadres klopt niet helemaal.' })); return }
+    setSent(true)
+  }
+
+  return (
+    <Sheet label="Iemand uitnodigen" onClose={onClose}>
+      <div className="body top">
+        <h2>Iemand uitnodigen</h2>
+        {!sent ? (
+          <form className="stack" style={{ gap: 16 }} onSubmit={invite}>
+            <Field label="Naam"><input type="text" required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+            <Field label="E-mailadres" help="Met dit adres kan diegene inloggen en zit meteen in jullie huishouden.">
+              <input type="email" required autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </Field>
+            <button className="btn" disabled={busy}>{busy ? 'Even geduld…' : 'Uitnodigen'}</button>
+            {error && <p className="error" role="alert">{error}</p>}
+          </form>
+        ) : (
+          <div className="stack" style={{ gap: 16 }}>
+            <p>{name} kan nu inloggen met {email}. Stuur de link, dan weet {name} waar het is:</p>
+            <button className="btn" onClick={async () => { if ((await shareInvite(name, email)) === 'copied') toast({ text: 'Gekopieerd, plak het in WhatsApp of je mail' }) }}>Uitnodiging delen</button>
+            <button className="btn ghost" onClick={onClose}>Klaar</button>
+          </div>
+        )}
+      </div>
+    </Sheet>
   )
 }

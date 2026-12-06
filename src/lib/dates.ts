@@ -22,17 +22,31 @@ export function addDays(s: string, n: number): string {
   return toISO(d)
 }
 
-const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long' })
-const short = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
-const dayMonth = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
-const dateTime = new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+const nl = 'nl-NL'
+const weekday = new Intl.DateTimeFormat(nl, { weekday: 'long' })
+const weekdayShort = new Intl.DateTimeFormat(nl, { weekday: 'short' })
+const short = new Intl.DateTimeFormat(nl, { weekday: 'short', day: 'numeric', month: 'short' })
+const long = new Intl.DateTimeFormat(nl, { weekday: 'long', day: 'numeric', month: 'short' })
+const dayMonth = new Intl.DateTimeFormat(nl, { day: 'numeric', month: 'short' })
+const dateTime = new Intl.DateTimeFormat(nl, { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+const money = new Intl.NumberFormat(nl, { style: 'currency', currency: 'EUR' })
 
 export const fmtWeekday = (s: string) => weekday.format(parseISO(s))
+export const fmtWd = (s: string) => weekdayShort.format(parseISO(s)).replace('.', '')
 export const fmtShort = (s: string) => short.format(parseISO(s))
+export const fmtLong = (s: string) => long.format(parseISO(s))
 export const fmtDayMonth = (s: string) => dayMonth.format(parseISO(s))
 export const fmtDateTime = (iso: string) => dateTime.format(new Date(iso))
 
+/** "Vandaag", "Morgen", or "vr 12 dec." */
+export function fmtRelative(s: string): string {
+  const t = todayISO()
+  if (s === t) return 'Vandaag'
+  if (s === addDays(t, 1)) return 'Morgen'
+  return fmtShort(s)
+}
+
 export function euros(cents: number | null | undefined): string {
   if (cents == null) return ''
-  return `€${(cents / 100).toFixed(2).replace('.', ',')}`
+  return money.format(cents / 100)
 }

@@ -20,9 +20,10 @@ export default defineConfig(({ command }) => {
         manifest: {
           name: 'Hello Klaver',
           short_name: 'Hello Klaver',
-          description: 'Your weekly menu, recipes and groceries, planned by Claude.',
-          theme_color: '#16301e',
-          background_color: '#f6f2ea',
+          description: 'Jullie weekmenu, recepten en boodschappen, vanzelf geregeld.',
+          lang: 'nl',
+          theme_color: '#1e7a3a',
+          background_color: '#f4f7f3',
           display: 'standalone',
           start_url: base,
           scope: base,

@@ -5,8 +5,8 @@
 //
 // Commands (output is JSON unless stated):
 //   households                              approved households + profile age, open notes, Picnic link
-//   pending                                 households waiting for approval (Claude does nothing for them)
-//   approve <hh> [note]                     let Claude plan for a household (Jimmy decides who)
+//   pending                                 households waiting for approval (the planner does nothing for them)
+//   approve <hh> [note]                     let the planner plan for a household (Jimmy decides who)
 //   allow-email <email> [note]              let this email create an account (sign-up is invite-only)
 //   allowed                                 emails that may sign up
 //   profile <hh>                            answers + profile_md
@@ -21,8 +21,11 @@
 //   deliveries <hh>                         upcoming deliveries
 //   import-plan <hh> <file.json>            write a plan: {period_label, starts_on, ends_on, status, notes,
 //                                           days:[{day, week_name, theme, breakfast, lunch, dinner, away}],
-//                                           recipes:{slug:{title, time_label, serves, ingredients, steps, kcal, protein_g, photo_path}}}
+//                                           recipes:{slug:{title, time_label, serves, ingredients, steps, kcal, protein_g, meals}}}
 //                                           (replaces an existing plan of that household with the same starts_on)
+//   recipes <hh>                            the recipe library: slug, title, meals, has photo
+//   recipe <hh> <slug>                      one recipe in full
+//   import-recipes <hh> <file.json>         add/update recipes {slug:{title, ..., meals:["dinner"]}} (swap options)
 //   upload-photo <hh|shared> <slug> <file>  photo into storage; sets photo_path on matching recipes
 //   push <hh> <title> <body> [--tag t] [--url "#/shopping"] [--urgent]
 //                                           web push to every phone of the household (dead subscriptions removed)
@@ -186,6 +189,22 @@ async function main() {
       const recipes = Object.entries(p.recipes ?? {}).map(([slug, r]) => ({ ...(r as object), slug, household_id: hh }))
       if (recipes.length) await must(db.from('recipes').upsert(recipes, { onConflict: 'household_id,slug' }).select('slug'))
       out({ plan_id: plan.id, days: p.days.length, recipes: recipes.length })
+      break
+    }
+    case 'recipes': {   // the household's library: what exists, for which meals, with or without photo
+      const rows = await must(db.from('recipes').select('slug, title, meals, photo_path').eq('household_id', args[0]).order('slug'))
+      out(rows.map((r) => ({ slug: r.slug, title: r.title, meals: r.meals, photo: !!r.photo_path })))
+      break
+    }
+    case 'recipe':
+      out(await must(db.from('recipes').select('*').eq('household_id', args[0]).eq('slug', args[1]).single()))
+      break
+    case 'import-recipes': {   // {<slug>: {title, time_label, serves, ingredients, steps, kcal, protein_g, meals}}
+      const keep = ['title', 'time_label', 'serves', 'ingredients', 'steps', 'kcal', 'protein_g', 'meals']
+      const rows = Object.entries(readJson(args[1]) as Record<string, Record<string, unknown>>).map(([slug, r]) =>
+        ({ slug, household_id: args[0], ...Object.fromEntries(keep.filter((k) => k in r).map((k) => [k, r[k]])) }))
+      await must(db.from('recipes').upsert(rows, { onConflict: 'household_id,slug' }).select('slug'))
+      out({ recipes: rows.length })
       break
     }
     case 'upload-photo': {

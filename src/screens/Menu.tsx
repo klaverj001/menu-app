@@ -1,103 +1,181 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { HouseholdData } from '../lib/data'
-import type { Meal, PlanDay } from '../lib/types'
-import { fmtDayMonth, fmtShort, fmtWeekday, todayISO } from '../lib/dates'
-import { photoUrl, supabase } from '../lib/supabase'
+import type { Meal, PlanDay, Recipe } from '../lib/types'
+import { fmtLong, fmtRelative, fmtWd, parseISO, todayISO } from '../lib/dates'
+import { supabase } from '../lib/supabase'
+import { friendly } from '../lib/errors'
 import StatusBanner from '../components/StatusBanner'
 import RecipeSheet from '../components/RecipeSheet'
 import InstallHint from '../components/InstallHint'
 import SwapSheet, { type SwapTarget } from '../components/SwapSheet'
+import { ClockIcon, FlameIcon, SwapIcon } from '../components/Icons'
+import { Photo, Sheet, Toast, type ToastMsg } from '../components/ui'
 
-export default function MenuScreen({ data }: { data: HouseholdData }) {
+type Slot = SwapTarget['slot']
+const KIND: Record<Slot, string> = { breakfast: 'Ontbijt', lunch: 'Lunch', dinner: 'Avondeten' }
+
+export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isOwner: boolean }) {
   const [open, setOpen] = useState<Meal | null>(null)
-  const [showPast, setShowPast] = useState(false)
   const [swap, setSwap] = useState<SwapTarget | null>(null)
+  const [awayDay, setAwayDay] = useState<string | null>(null)
+  const [showPast, setShowPast] = useState(false)
+  const [toast, setToast] = useState<ToastMsg | null>(null)
+  const clearToast = useCallback(() => setToast(null), [])
   const today = todayISO()
 
+  const visible = useMemo(() => data.days.filter((d) => showPast || d.day >= today), [data.days, showPast, today])
   const weeks = useMemo(() => {
     const out: { name: string; theme: string | null; days: PlanDay[] }[] = []
-    for (const d of data.days) {
-      if (!showPast && d.day < today) continue
+    for (const d of visible) {
       const name = d.week_name ?? ''
       const last = out[out.length - 1]
       if (last && last.name === name) last.days.push(d)
       else out.push({ name, theme: d.theme, days: [d] })
     }
     return out
-  }, [data.days, showPast, today])
+  }, [visible])
 
   const awayNotes = data.notes.filter((n) => n.kind === 'away' && n.status === 'open')
-  const isAwayOpen = (day: string) => awayNotes.some((n) => n.from_date && n.from_date <= day && (n.to_date ?? n.from_date) >= day)
+  const awayNote = (day: string) => awayNotes.find((n) => n.from_date && n.from_date <= day && (n.to_date ?? n.from_date) >= day)
 
-  async function notHome(day: string) {
-    if (!confirm(`Not eating at home on ${fmtWeekday(day)} ${fmtDayMonth(day)}? Claude takes that day's dinner off the list.`)) return
-    await supabase.from('notes').insert({ household_id: data.household.id, kind: 'away', from_date: day, to_date: day, body: 'Not home for dinner' })
+  async function markAway(day: string) {
+    setAwayDay(null)
+    const { data: row, error } = await supabase.from('notes')
+      .insert({ household_id: data.household.id, kind: 'away', from_date: day, to_date: day, body: 'Niet thuis eten' }).select('id').single()
+    if (error) { setToast({ text: friendly(error) }); return }
+    setToast({ text: 'Genoteerd', undo: () => { undoAway(row.id) } })
+  }
+  async function undoAway(id: string) {
+    const { error } = await supabase.from('notes').delete().eq('id', id)
+    if (error) setToast({ text: friendly(error) })
   }
 
   const plan = data.plans.find((p) => p.starts_on <= today && p.ends_on >= today) ?? data.plans[0]
+  const recipe = (m: Meal | null) => (m?.recipe ? data.recipes.get(m.recipe) : undefined)
+
+  const cardProps = { today, recipe, onOpen: setOpen, onSwap: setSwap }
+  const upcoming = data.days.filter((d) => d.day >= today)
   return (
     <>
+      {upcoming.length > 1 && (
+        <nav className="day-strip" aria-label="Kies een dag">
+          {upcoming.map((d) => (
+            <button key={d.day} className={`day-pill ${d.day === today ? 'today' : ''}`}
+              onClick={() => document.getElementById(`d-${d.day}`)?.scrollIntoView({ behavior: 'smooth' })}>
+              <span className="wd">{fmtWd(d.day)}</span>
+              <span className="dn">{parseISO(d.day).getDate()}</span>
+              {(d.away || awayNote(d.day)) && <span className="dot" />}
+            </button>
+          ))}
+        </nav>
+      )}
       <header className="topbar">
-        <h1>{data.household.name}</h1>
-        {plan && <span className="sub">{plan.period_label}</span>}
+        <h1>Menu</h1>
+        {plan && <span className="pill neutral">{plan.period_label}</span>}
       </header>
       <StatusBanner data={data} />
       <InstallHint />
+
       {weeks.length === 0 && (
-        <div className="card">
-          <h2>No menu yet</h2>
-          <p className="muted">Claude plans your menu once your profile is filled in (Home tab). New menus arrive around the 15th of the month.</p>
+        <div className="card empty">
+          <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
+          <h2>Jullie menu komt eraan</h2>
+          <p className="muted">{isOwner ? 'Vul eerst jullie profiel in, dan maakt de planner jullie menu.' : 'Nieuwe menu’s verschijnen rond de 15e van de maand.'}</p>
+          {isOwner && <a className="btn" href="#/profile">Profiel invullen</a>}
         </div>
       )}
-      {data.days.some((d) => d.day < today) && (
-        <button className="btn ghost small" style={{ justifySelf: 'start' }} onClick={() => setShowPast(!showPast)}>
-          {showPast ? 'Hide past days' : 'Show past days'}
-        </button>
-      )}
+
       {weeks.map((w) => (
-        <section key={w.name + w.days[0].day} className="stack">
-          <div className="week-title"><h2>{w.name}</h2>{w.theme && <span className="theme">{w.theme}</span>}</div>
+        <section key={w.name + w.days[0].day} className="section">
+          <div className="week-title"><h3>{w.name}</h3>{w.theme && <span className="theme">{w.theme}</span>}</div>
           {w.days.map((d) => {
-            const away = d.away || isAwayOpen(d.day)
+            const note = awayNote(d.day)
+            const away = d.away || !!note
             return (
-              <article key={d.day} className={`day ${d.day === today ? 'today' : ''} ${d.day < today ? 'past' : ''}`}>
+              <div key={d.day} id={`d-${d.day}`} className={`day ${d.day < today ? 'past' : ''}`}>
                 <div className="day-head">
-                  <span className="date">{d.day === today ? 'Today' : fmtShort(d.day)}</span>
-                  {away ? <span className="badge accent">Not home</span>
-                    : d.day >= today && <button className="btn ghost small" onClick={() => notHome(d.day)}>Not home?</button>}
+                  <h2>{fmtRelative(d.day)}</h2>
+                  {!away && d.day >= today && d.dinner && <button className="btn ghost small" onClick={() => setAwayDay(d.day)}>Niet thuis?</button>}
                 </div>
-                {([['Breakfast', d.breakfast], ['Lunch', d.lunch], ['Dinner', d.dinner]] as const).map(([kind, meal]) =>
-                  meal && !(away && kind === 'Dinner') ? (
-                    <div key={kind} className={`meal-row ${kind.toLowerCase()}`}>
-                      <button className={`meal ${kind.toLowerCase()}`} onClick={() => setOpen(meal)}>
-                        <MealPhoto path={meal.recipe ? data.recipes.get(meal.recipe)?.photo_path : null} />
-                        <span>
-                          <span className="kind">{kind}</span><br />
-                          <span className="title">{meal.title}</span><br />
-                          <span className="meta">{meal.again ? 'Leftovers, heat up' : meal.time ?? ''}</span>
-                        </span>
-                      </button>
-                      {d.day >= today && !meal.again && (
-                        <button className="btn ghost small swap-btn" aria-label={`Swap ${kind.toLowerCase()}`}
-                          onClick={() => setSwap({ planId: d.plan_id, day: d.day, slot: kind.toLowerCase() as SwapTarget['slot'], title: meal.title })}>
-                          Swap
-                        </button>
-                      )}
+                {away
+                  ? (
+                    <div className="away-strip">
+                      <span>Niet thuis eten</span>
+                      {note && note.status === 'open' && <button className="btn ghost small" onClick={() => undoAway(note.id)}>Ongedaan maken</button>}
                     </div>
-                  ) : null,
+                  )
+                  : <MealCard d={d} slot="dinner" {...cardProps} />}
+                {(d.breakfast || d.lunch) && (
+                  <div className="halves">
+                    <MealCard d={d} slot="breakfast" half {...cardProps} />
+                    <MealCard d={d} slot="lunch" half {...cardProps} />
+                  </div>
                 )}
-              </article>
+              </div>
             )
           })}
         </section>
       ))}
-      {swap && <SwapSheet target={swap} onClose={() => setSwap(null)} onSwapped={() => {}} />}
-      {open && <RecipeSheet meal={open} recipe={open.recipe ? data.recipes.get(open.recipe) : undefined} onClose={() => setOpen(null)} />}
+
+      {data.days.some((d) => d.day < today) && (
+        <button className="btn ghost small" style={{ justifySelf: 'center' }} onClick={() => setShowPast(!showPast)}>
+          {showPast ? 'Eerdere dagen verbergen' : 'Eerdere dagen tonen'}
+        </button>
+      )}
+
+      {awayDay && (
+        <Sheet label="Niet thuis eten" onClose={() => setAwayDay(null)}>
+          <div className="body top">
+            <h2>Niet thuis eten op {fmtLong(awayDay)}?</h2>
+            <p className="muted">Dan gaat het avondeten van die dag van de lijst. Ontbijt en lunch blijven staan.</p>
+            <button className="btn block" onClick={() => markAway(awayDay)}>Ja, niet thuis</button>
+            <button className="btn ghost block" onClick={() => setAwayDay(null)}>Toch wel</button>
+          </div>
+        </Sheet>
+      )}
+      {swap && <SwapSheet target={swap} onClose={() => setSwap(null)} onSwapped={(title) => setToast({ text: `Gewisseld naar ${title}` })} />}
+      {open && <RecipeSheet meal={open} recipe={recipe(open)} onClose={() => setOpen(null)} />}
+      <Toast msg={toast} onDone={clearToast} />
     </>
   )
 }
 
-function MealPhoto({ path }: { path?: string | null }) {
-  const url = photoUrl(path)
-  return url ? <img src={url} alt="" loading="lazy" /> : <span className="ph" />
+type CardProps = { d: PlanDay; slot: Slot; half?: boolean; today: string; recipe: (m: Meal | null) => Recipe | undefined
+  onOpen: (m: Meal) => void; onSwap: (t: SwapTarget) => void }
+
+function MealCard({ d, slot, half, today, recipe, onOpen, onSwap }: CardProps) {
+  const meal = d[slot]
+  if (!meal) return null
+  const r = recipe(meal)
+  const canSwap = d.day >= today && !meal.again
+  return (
+    <article className={`dish ${half ? 'half' : ''}`}>
+      <button className="open" onClick={() => onOpen(meal)} aria-label={`${KIND[slot]}: ${meal.title}`}>
+        <Photo path={r?.photo_path} priority={!half && d.day === today} />
+        <span className="txt">
+          <span className="title">{meal.title}</span>
+          {!half && (
+            <span className="meta">
+              {meal.again
+                ? <span className="pill">Restje, even opwarmen</span>
+                : <>
+                    {(meal.time ?? r?.time_label) && <span><ClockIcon />{meal.time ?? r?.time_label}</span>}
+                    {r?.kcal && <span><FlameIcon />~{r.kcal} kcal</span>}
+                  </>}
+            </span>
+          )}
+          {half && meal.again && <span className="small muted">Restje</span>}
+        </span>
+      </button>
+      <span className="tag">{KIND[slot]}</span>
+      {canSwap && (
+        <span className="swap">
+          <button className="icon-btn" aria-label={`${KIND[slot]} wisselen`}
+            onClick={() => onSwap({ planId: d.plan_id, day: d.day, slot, title: meal.title })}>
+            <SwapIcon /><span>Wissel</span>
+          </button>
+        </span>
+      )}
+    </article>
+  )
 }

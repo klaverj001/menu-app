@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
-import InstallHint from '../components/InstallHint'
+import { friendly } from '../lib/errors'
+import { EyeIcon } from '../components/Icons'
+import { Field } from '../components/ui'
 
 // One form, one button: logs you in, or (first time, if your email is on the invite list)
 // creates your account. Email + password, because the free Supabase plan only emails sign-in
@@ -9,6 +11,7 @@ export default function Login() {
   const [forgot, setForgot] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
@@ -20,54 +23,62 @@ export default function Login() {
     const addr = email.trim()
     if (forgot) {
       const { error } = await supabase.auth.resetPasswordForEmail(addr, { redirectTo })
-      if (error) setError(error.message)
-      else setInfo(`If ${addr} has an account, we sent a link to choose a new password.`)
+      if (error) setError(friendly(error))
+      else setInfo('Check je mail: daar staat een link voor een nieuw wachtwoord.')
       setBusy(false)
       return
     }
     const login = await supabase.auth.signInWithPassword({ email: addr, password })
     if (!login.error) { setBusy(false); return }
     if (login.error.message === 'Email not confirmed') {
-      setError('Confirm your email first: open the link in the email we sent you, then try again.')
+      setError('Bevestig eerst je e-mailadres: open de link in je mail en probeer het dan opnieuw.')
       setBusy(false)
       return
     }
     // No account with this password: first time here? Then create it.
     const signup = await supabase.auth.signUp({ email: addr, password, options: { emailRedirectTo: redirectTo } })
     if (signup.error) {
-      setError(/already registered|already exists/i.test(signup.error.message)
-        ? 'That password is not right.'
-        : /database error|not_allowed/i.test(signup.error.message)
-          ? 'This email is not invited. Ask Jimmy to add it.'
-          : signup.error.message)
+      setError(friendly(signup.error, {
+        'already registered': 'Dat wachtwoord klopt niet.',
+        'already exists': 'Dat wachtwoord klopt niet.',
+        'atabase error': 'Dit e-mailadres is nog niet uitgenodigd. Vraag om een uitnodiging.',
+        not_allowed: 'Dit e-mailadres is nog niet uitgenodigd. Vraag om een uitnodiging.',
+        'rate limit': 'Even te veel pogingen. Wacht een paar minuten en probeer het opnieuw.',
+      }))
     } else if (!signup.data.session) {
-      setInfo(`Almost there: open the link we emailed to ${addr}, then tap Continue again.`)
+      setInfo('Bijna klaar! Open de link in je mail en tik daarna hier weer op Verder.')
     }
     setBusy(false)
   }
 
   return (
-    <main className="app">
-      <div className="center">
-        <div className="stack" style={{ width: '100%', maxWidth: 380, gap: 16 }}>
-          <img className="logo" src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" style={{ margin: '0 auto' }} />
-          <h1>Hello Klaver</h1>
-          <p className="muted">Your weekly menu and groceries, sorted automatically.</p>
-          <form className="stack" onSubmit={submit}>
-            <input type="email" required autoComplete="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            {!forgot && (
-              <input type="password" required minLength={8} placeholder="Password (8+ characters)"
-                autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            )}
-            <button className="btn" disabled={busy}>{busy ? 'One moment…' : forgot ? 'Send reset link' : 'Continue'}</button>
-          </form>
-          {error && <p className="error">{error}</p>}
-          {info && <p className="ok">{info}</p>}
-          <button className="btn ghost small" onClick={() => { setForgot(!forgot); setError(null); setInfo(null) }}>
-            {forgot ? 'Back' : 'Forgot password'}
+    <main className="login">
+      <div className="login-band">
+        <img className="logo" src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
+        <h1>Hello Klaver</h1>
+        <p>Jullie weekmenu en boodschappen, vanzelf geregeld.</p>
+      </div>
+      <div className="login-sheet">
+        <form onSubmit={submit}>
+          <Field label="E-mailadres">
+            <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </Field>
+          {!forgot && (
+            <Field label="Wachtwoord" help="Minstens 8 tekens">
+              <span className="pw">
+                <input type={show ? 'text' : 'password'} required minLength={8} autoComplete="current-password"
+                  value={password} onChange={(e) => setPassword(e.target.value)} />
+                <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Wachtwoord verbergen' : 'Wachtwoord tonen'}><EyeIcon off={show} /></button>
+              </span>
+            </Field>
+          )}
+          <button className="btn" disabled={busy}>{busy ? 'Even geduld…' : forgot ? 'Stuur me een link' : 'Verder'}</button>
+          {error && <p className="error" role="alert">{error}</p>}
+          {info && <p className="ok" aria-live="polite">{info}</p>}
+          <button type="button" className="btn ghost" onClick={() => { setForgot(!forgot); setError(null); setInfo(null) }}>
+            {forgot ? 'Terug' : 'Wachtwoord vergeten?'}
           </button>
-          <InstallHint />
-        </div>
+        </form>
       </div>
     </main>
   )
@@ -76,25 +87,27 @@ export default function Login() {
 /** Shown after opening a password-reset link: choose the new password. */
 export function NewPassword({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   async function save(e: React.FormEvent) {
     e.preventDefault()
+    setBusy(true)
     const { error } = await supabase.auth.updateUser({ password })
-    if (error) setError(error.message)
+    setBusy(false)
+    if (error) setError(friendly(error))
     else onDone()
   }
   return (
-    <main className="app">
-      <div className="center">
-        <form className="stack" style={{ width: '100%', maxWidth: 380 }} onSubmit={save}>
-          <h1>New password</h1>
-          <input type="password" required minLength={8} autoComplete="new-password" placeholder="New password (8+ characters)"
-            value={password} onChange={(e) => setPassword(e.target.value)} />
-          <button className="btn">Save password</button>
-          {error && <p className="error">{error}</p>}
-          <p className="small muted">Then log in with it in the Hello Klaver app on your home screen.</p>
-        </form>
-      </div>
+    <main className="app bare">
+      <form className="card" style={{ marginTop: 48 }} onSubmit={save}>
+        <h1>Nieuw wachtwoord</h1>
+        <Field label="Nieuw wachtwoord" help="Minstens 8 tekens">
+          <input type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        <button className="btn" disabled={busy}>{busy ? 'Opslaan…' : 'Opslaan'}</button>
+        {error && <p className="error" role="alert">{error}</p>}
+        <p className="small muted">Log daarna in met je nieuwe wachtwoord in de app op je beginscherm.</p>
+      </form>
     </main>
   )
 }

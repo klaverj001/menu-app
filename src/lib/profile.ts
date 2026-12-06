@@ -1,19 +1,21 @@
 // The household profile: what the wizard asks, and what the planner on Jimmy's PC reads.
-// Stored in profiles.answers (jsonb). Old free-text fields stay readable.
+// Stored in profiles.answers (jsonb). Stored values stay in English (the planner reads them);
+// only the labels on screen are Dutch.
+
+export type Taste = 'like' | 'dislike'
 
 export type Person = {
   name: string
   email?: string          // other people: they get an invite to the household
-  me?: boolean            // the person filling in the wizard
+  me?: boolean            // marks who this is for the person filling in (set from the display name)
   age?: number
   height_cm?: number
   weight_kg?: number
   activity?: string
   goal?: string
   goal_kg?: number
+  tastes?: Record<string, Taste>   // this person's picks in the photo picker: recipe slug -> like / dislike
 }
-
-export type Taste = 'like' | 'dislike'
 
 export type Answers = {
   people: Person[]
@@ -23,7 +25,7 @@ export type Answers = {
   breakfast_styles?: string[]
   lunch_styles?: string[]
   dinner_styles?: string[]
-  tastes?: Record<string, Taste>      // recipe slug -> like / dislike (photo picker)
+  tastes?: Record<string, Taste>      // older, shared picks (before tastes were per person)
   likes?: string
   dislikes?: string
   avoid?: string[]
@@ -42,25 +44,40 @@ export type Answers = {
 
 export type PlannerQuestion = { q: string; a?: string }
 
-export const ACTIVITY = ['Mostly sitting', 'On my feet', 'Sport 1–2× a week', 'Sport 3–5× a week', 'Very active']
-export const GOALS = ['Stay the same', 'Lose weight', 'Gain muscle', 'Eat healthier']
-export const COOK_MINUTES = [10, 20, 30, 45]
-export const APPLIANCES = ['Oven', 'Microwave', 'Frying pan', 'Pot / hob', 'Air fryer', 'Slow cooker']
-export const CUTTING = ['As little as possible', 'Some is fine', 'We like cooking']
-export const BREAKFAST = ['Quark or yoghurt', 'Muesli or granola', 'Oats / porridge', 'Bread', 'Eggs', 'Fruit', 'Smoothie', 'Skip breakfast']
-export const LUNCH = ['At work: grab & go', 'Ready salads', 'Sandwiches or rolls', 'Soup', 'Leftovers', 'Warm lunch at home', 'Wraps']
-export const DINNER = ['Oven tray bakes', 'Curries', 'Pasta', 'Rice dishes', 'Soups & stews', 'Salads', 'Ready meals are fine',
-  'Dutch classics', 'Mexican', 'Asian', 'Italian', 'Mediterranean', 'Vegetarian nights']
-export const AVOID = ['Gluten', 'Lactose', 'Nuts', 'Peanuts', 'Fish', 'Shellfish', 'Egg', 'Pork', 'Beef', 'Spicy food', 'Mushrooms']
-export const DIET = ['More protein', 'Fewer carbs', 'Lose weight', 'Vegetarian', 'Vegan', 'Halal', 'Low salt', 'No preference']
-export const DAYS: [string, string][] = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']]
-export const WINDOWS: [string, string][] = [['early_morning', 'Early morning'], ['late_morning', 'Late morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening']]
+/** [stored value, Dutch label] */
+export type Option = readonly [string, string]
+
+export const ACTIVITY: Option[] = [['Mostly sitting', 'Vooral zittend'], ['On my feet', 'Veel op de been'], ['Sport 1–2× a week', '1–2× per week sporten'],
+  ['Sport 3–5× a week', '3–5× per week sporten'], ['Very active', 'Heel actief']]
+export const GOALS: Option[] = [['Stay the same', 'Gewicht houden'], ['Lose weight', 'Afvallen'], ['Gain muscle', 'Spieren opbouwen'], ['Eat healthier', 'Gezonder eten']]
+export const COOK_MINUTES: Option[] = [['10', '10 min'], ['20', '20 min'], ['30', '30 min'], ['45', '45+ min']]
+export const APPLIANCES: Option[] = [['Oven', 'Oven'], ['Microwave', 'Magnetron'], ['Frying pan', 'Koekenpan'], ['Pot / hob', 'Kookplaat'], ['Air fryer', 'Airfryer'], ['Slow cooker', 'Slowcooker']]
+export const CUTTING: Option[] = [['As little as possible', 'Zo min mogelijk'], ['Some is fine', 'Een beetje is prima'], ['We like cooking', 'We koken graag']]
+export const BREAKFAST: Option[] = [['Quark or yoghurt', 'Kwark of yoghurt'], ['Muesli or granola', 'Muesli of granola'], ['Oats / porridge', 'Havermout'], ['Bread', 'Brood'],
+  ['Eggs', 'Eieren'], ['Fruit', 'Fruit'], ['Smoothie', 'Smoothie'], ['Skip breakfast', 'Geen ontbijt']]
+export const LUNCH: Option[] = [['At work: grab & go', 'Iets meenemen naar werk'], ['Ready salads', 'Kant-en-klare salade'], ['Sandwiches or rolls', 'Broodjes'], ['Soup', 'Soep'],
+  ['Leftovers', 'Restjes'], ['Warm lunch at home', 'Warme lunch thuis'], ['Wraps', 'Wraps']]
+export const DINNER: Option[] = [['Oven tray bakes', 'Ovenschotels'], ['Curries', "Curry's"], ['Pasta', 'Pasta'], ['Rice dishes', 'Rijst'], ['Soups & stews', 'Soep & stoof'],
+  ['Salads', 'Salades'], ['Ready meals are fine', 'Kant-en-klaar mag'], ['Dutch classics', 'Hollandse pot'], ['Mexican', 'Mexicaans'], ['Asian', 'Aziatisch'],
+  ['Italian', 'Italiaans'], ['Mediterranean', 'Mediterraans'], ['Vegetarian nights', 'Vegetarisch']]
+export const AVOID: Option[] = [['Gluten', 'Gluten'], ['Lactose', 'Lactose'], ['Nuts', 'Noten'], ['Peanuts', "Pinda's"], ['Fish', 'Vis'], ['Shellfish', 'Schaaldieren'],
+  ['Egg', 'Ei'], ['Pork', 'Varkensvlees'], ['Beef', 'Rundvlees'], ['Spicy food', 'Pittig'], ['Mushrooms', 'Champignons']]
+export const DIET: Option[] = [['More protein', 'Meer eiwit'], ['Fewer carbs', 'Minder koolhydraten'], ['Lose weight', 'Afvallen'], ['Vegetarian', 'Vegetarisch'],
+  ['Vegan', 'Veganistisch'], ['Halal', 'Halal'], ['Low salt', 'Weinig zout'], ['No preference', 'Geen voorkeur']]
+export const DAYS: Option[] = [['mon', 'ma'], ['tue', 'di'], ['wed', 'wo'], ['thu', 'do'], ['fri', 'vr'], ['sat', 'za'], ['sun', 'zo']]
+export const WINDOWS: Option[] = [['early_morning', 'Vroeg in de ochtend'], ['late_morning', 'Eind van de ochtend'], ['afternoon', 'Middag'], ['evening', 'Avond']]
+
+/** Dutch label for a stored value (falls back to the value itself). */
+export function label(options: Option[], value: string | undefined): string {
+  return options.find(([v]) => v === value)?.[1] ?? value ?? ''
+}
+export const labels = (options: Option[], values: string[] | undefined) => (values ?? []).map((v) => label(options, v))
 
 export function summary(a: Answers): string {
   const parts: string[] = []
   if (a.people.length) parts.push(a.people.map((p) => p.name).filter(Boolean).join(', '))
-  if (a.cook_minutes) parts.push(`dinner in ~${a.cook_minutes} min`)
-  if (a.diet_tags?.length) parts.push(a.diet_tags.join(', ').toLowerCase())
+  if (a.cook_minutes) parts.push(`avondeten in ~${a.cook_minutes} min`)
+  if (a.diet_tags?.length) parts.push(labels(DIET, a.diet_tags).join(', ').toLowerCase())
   else if (a.diet) parts.push(a.diet.toLowerCase())
   return parts.join(' · ')
 }

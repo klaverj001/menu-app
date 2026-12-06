@@ -47,6 +47,7 @@ export type Recipe = {
   kcal: number | null
   protein_g: number | null
   photo_path: string | null
+  meals?: string[]
 }
 
 export type ShoppingItem = { item: string; count: number; price_cents?: number; checked?: boolean }
@@ -78,7 +79,7 @@ export type Note = {
   id: string
   household_id: string
   author: string
-  kind: 'note' | 'away'
+  kind: 'note' | 'away' | 'swap'
   from_date: string | null
   to_date: string | null
   body: string

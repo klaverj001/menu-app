@@ -3,25 +3,27 @@ import { euros, fmtDateTime } from '../lib/dates'
 
 const PICNIC_URL = 'https://picnic.app/nl/'
 
+/** What needs doing now (from the planner), shown on top of the menu. */
 export default function StatusBanner({ data }: { data: HouseholdData }) {
   const s = data.status
   if (!s || !s.headline) return null
   const delivery = data.deliveries.find((d) => d.id === s.delivery_id)
+  const order = s.state === 'needs_order'
   return (
     <section className={`banner ${s.state}`}>
       <div className="headline">{s.headline}</div>
       {s.detail && <p>{s.detail}</p>}
-      {delivery && s.state === 'needs_order' && (
-        <p className="small muted">
-          {delivery.item_count} items{delivery.total_cents ? `, ${euros(delivery.total_cents)}` : ''}
-          {delivery.slot_hint ? ` · pick ${delivery.slot_hint}` : ''}
-          {delivery.cutoff_at ? ` · order before ${fmtDateTime(delivery.cutoff_at)}` : ''}
+      {delivery && order && (
+        <p>
+          {[delivery.item_count && `${delivery.item_count} producten`, delivery.total_cents && euros(delivery.total_cents),
+            delivery.slot_hint && `kies ${delivery.slot_hint}`].filter(Boolean).join(' · ')}
+          {delivery.cutoff_at && <><br /><b style={{ color: 'var(--order-ink)' }}>Bestel vóór {fmtDateTime(delivery.cutoff_at)}</b></>}
         </p>
       )}
-      {s.state === 'needs_order' && data.household.picnic_linked && (
+      {order && data.household.picnic_linked && (
         <div className="row">
-          <a className="btn accent" href={PICNIC_URL}>Open Picnic</a>
-          <a className="btn ghost" href="#/shopping">What's in the cart</a>
+          <a className="btn order small" href={PICNIC_URL}>Open Picnic</a>
+          <a className="btn ghost small" href="#/shopping">Wat zit erin?</a>
         </div>
       )}
     </section>
