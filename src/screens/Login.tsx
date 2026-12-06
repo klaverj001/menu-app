@@ -46,8 +46,8 @@ export default function Login() {
       <div className="center">
         <div className="stack" style={{ width: '100%', maxWidth: 380, gap: 16 }}>
           <img className="logo" src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" style={{ margin: '0 auto' }} />
-          <h1>Menu</h1>
-          <p className="muted">Your weekly menu, recipes and groceries, planned by Claude.</p>
+          <h1>Hello Klaver</h1>
+          <p className="muted">Your weekly menu and groceries, sorted automatically.</p>
           <form className="stack" onSubmit={submit}>
             <input type="email" required autoComplete="email" placeholder="Your email" value={email} onChange={(e) => setEmail(e.target.value)} />
             {mode !== 'forgot' && (
@@ -91,7 +91,7 @@ export function NewPassword({ onDone }: { onDone: () => void }) {
             value={password} onChange={(e) => setPassword(e.target.value)} />
           <button className="btn">Save password</button>
           {error && <p className="error">{error}</p>}
-          <p className="small muted">Then log in with it in the Menu app on your home screen.</p>
+          <p className="small muted">Then log in with it in the Hello Klaver app on your home screen.</p>
         </form>
       </div>
     </main>

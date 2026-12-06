@@ -17,7 +17,7 @@ export default function InstallHint() {
   return (
     <div className="hint">
       {isIOS()
-        ? <>On iPhone: tap the <b>Share</b> button in Safari, then <b>Add to Home Screen</b>. Open Menu from there, so notifications work.</>
+        ? <>On iPhone: tap the <b>Share</b> button in Safari, then <b>Add to Home Screen</b>. Open Hello Klaver from there, so notifications work.</>
         : <>Tip: in Chrome, open the menu (⋮) and choose <b>Add to home screen</b> or <b>Install app</b>.</>}
     </div>
   )

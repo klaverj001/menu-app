@@ -42,9 +42,9 @@ function Notifications({ householdId }: { householdId: string }) {
         <h2>Notifications</h2>
         {state === 'on' && <span className="badge">On</span>}
       </div>
-      {state === 'needs-install' && <p className="small">On iPhone, notifications only work from the home screen: in Safari tap <b>Share</b> → <b>Add to Home Screen</b>, then open Menu from there.</p>}
+      {state === 'needs-install' && <p className="small">On iPhone, notifications only work from the home screen: in Safari tap <b>Share</b> → <b>Add to Home Screen</b>, then open Hello Klaver from there.</p>}
       {state === 'unsupported' && <p className="small muted">This browser can't show notifications.</p>}
-      {state === 'denied' && <p className="small">Notifications are blocked for Menu. Allow them in your phone's settings for this app.</p>}
+      {state === 'denied' && <p className="small">Notifications are blocked for Hello Klaver. Allow them in your phone's settings for this app.</p>}
       {(state === 'off' || state === 'on') && (
         <>
           <p className="small muted">When to order, new menus, and replies to your notes. Each phone turns this on once.</p>
@@ -69,8 +69,8 @@ function People({ data, me, onChange }: { data: HouseholdData; me: Member; onCha
   }
 
   async function share() {
-    const text = `Join our household in Menu: open ${link} and use invite code ${code}`
-    if (navigator.share) await navigator.share({ title: 'Menu invite', text }).catch(() => {})
+    const text = `Join our household in Hello Klaver: open ${link} and use invite code ${code}`
+    if (navigator.share) await navigator.share({ title: 'Hello Klaver invite', text }).catch(() => {})
     else await navigator.clipboard.writeText(text)
   }
 

@@ -18,7 +18,7 @@ type PushPayload = {
 }
 
 self.addEventListener('push', (event) => {
-  let data: PushPayload = { title: 'Menu', body: '' }
+  let data: PushPayload = { title: 'Hello Klaver', body: '' }
   try {
     if (event.data) data = { ...data, ...event.data.json() }
   } catch {

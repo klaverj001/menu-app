@@ -18,8 +18,8 @@ export default defineConfig(({ command }) => {
         devOptions: { enabled: true, type: 'module' },
         includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'badge-96.png'],
         manifest: {
-          name: 'Menu',
-          short_name: 'Menu',
+          name: 'Hello Klaver',
+          short_name: 'Hello Klaver',
           description: 'Your weekly menu, recipes and groceries, planned by Claude.',
           theme_color: '#1f3a2e',
           background_color: '#f6f2ea',
