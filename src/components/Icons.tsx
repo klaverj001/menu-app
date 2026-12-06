@@ -14,10 +14,6 @@ export const MenuIcon = (_: { active?: boolean }) => (
 export const BagIcon = ({ active }: { active?: boolean }) => (
   <Svg><path d="M5 8h14l-1 12H6z" fill={active ? 'currentColor' : 'none'} /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></Svg>
 )
-/** Chat bubble. */
-export const ChatIcon = ({ active }: { active?: boolean }) => (
-  <Svg filled={active}><path d="M20 15a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z" /></Svg>
-)
 /** Two people. */
 export const PeopleIcon = ({ active }: { active?: boolean }) => (
   <Svg>

@@ -281,13 +281,6 @@ button.tile { cursor: pointer; }
 details.done-group > summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; padding: 0 16px 8px; color: var(--muted); font-weight: 600; font-size: 14px; }
 details.done-group > summary::-webkit-details-marker { display: none; }
 
-/* wishes (notes) */
-.bubbles { display: grid; gap: 16px; }
-.bubble-row { display: grid; gap: 6px; }
-.bubble-row.mine { justify-items: end; }
-.bubble { max-width: 85%; padding: 12px 14px; border-radius: 18px 18px 4px 18px; background: var(--card); box-shadow: var(--shadow-card); display: grid; gap: 6px; }
-.bubble.planner { border-radius: 18px 18px 18px 4px; background: var(--green-100); box-shadow: none; }
-.planner-row { display: flex; gap: 8px; align-items: flex-end; }
 .avatar { width: 32px; height: 32px; border-radius: 99px; background: var(--green-100); color: var(--green-900); display: grid; place-items: center; flex: none; font-weight: 700; font-size: 14px; overflow: hidden; }
 .avatar.lg { width: 40px; height: 40px; font-size: 15px; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }

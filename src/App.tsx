@@ -7,13 +7,12 @@ import Login, { NewPassword } from './screens/Login'
 import Onboarding from './screens/Onboarding'
 import MenuScreen from './screens/Menu'
 import Shopping from './screens/Shopping'
-import Notes from './screens/Notes'
 import HouseholdScreen from './screens/Household'
 import ProfileWizard from './components/ProfileWizard'
-import { BagIcon, ChatIcon, MenuIcon, PeopleIcon } from './components/Icons'
+import { BagIcon, MenuIcon, PeopleIcon } from './components/Icons'
 
-type Route = 'menu' | 'shopping' | 'notes' | 'household' | 'profile' | 'welcome'
-const routes: Route[] = ['menu', 'shopping', 'notes', 'household', 'profile', 'welcome']
+type Route = 'menu' | 'shopping' | 'household' | 'profile' | 'welcome'
+const routes: Route[] = ['menu', 'shopping', 'household', 'profile', 'welcome']
 
 function readRoute(): Route {
   const r = location.hash.replace(/^#\/?/, '').split('?')[0]
@@ -24,7 +23,6 @@ const hashParam = (k: string) => new URLSearchParams(location.hash.split('?')[1]
 const TABS = [
   { route: 'menu', label: 'Menu', Icon: MenuIcon },
   { route: 'shopping', label: 'Winkelmandje', Icon: BagIcon },
-  { route: 'notes', label: 'Wensen', Icon: ChatIcon },
   { route: 'household', label: 'Huishouden', Icon: PeopleIcon },
 ] as const
 
@@ -154,7 +152,6 @@ export default function App() {
       <main className="app">
         {(route === 'menu' || route === 'welcome') && <MenuScreen data={data} isOwner={me.role === 'owner'} />}
         {route === 'shopping' && <Shopping data={data} isOwner={me.role === 'owner'} onChange={reload} />}
-        {route === 'notes' && <Notes data={data} me={me} onChange={reload} />}
         {route === 'household' && <HouseholdScreen data={data} me={me} onChange={reload} />}
       </main>
       <nav className="tabs" aria-label="Hoofdmenu" style={{ gridTemplateColumns: `repeat(${TABS.length}, 1fr)` }}>
