@@ -8,6 +8,8 @@ type Alt = { slug: string; title: string; time_label: string | null; photo_path:
 export type SwapTarget = { planId: string; day: string; slot: 'breakfast' | 'lunch' | 'dinner'; title: string; recipe?: string }
 
 const SLOT: Record<SwapTarget['slot'], string> = { breakfast: 'ontbijt', lunch: 'lunch', dinner: 'avondeten' }
+// "het ontbijt/avondeten" but "de lunch": ander vs andere.
+const OTHER: Record<SwapTarget['slot'], string> = { breakfast: 'Ander ontbijt', lunch: 'Andere lunch', dinner: 'Ander avondeten' }
 const FIRST = 8
 const TOOL: Record<string, string> = { oven: 'Oven', magnetron: 'Magnetron', pan: 'Pan', blender: 'Blender' }
 /** How a dish is made, for the tile: "Oven · Pan", or "Geen koken". */
@@ -50,7 +52,7 @@ export default function SwapSheet({ target, onClose, onSwapped }: { target: Swap
     <Sheet label={`${SLOT[target.slot]} veranderen`} onClose={onClose}>
       <div className="body top">
         <div className="stack">
-          <h2>Ander {SLOT[target.slot]} kiezen</h2>
+          <h2>{OTHER[target.slot]} kiezen</h2>
           <p className="small muted">{fmtLong(target.day)} · nu: {target.title}. De planner past je boodschappen aan.</p>
         </div>
         {alts === null && !error && <div className="tiles">{Array.from({ length: 4 }, (_, i) => <div key={i} className="skel" style={{ aspectRatio: '4 / 4' }} />)}</div>}
