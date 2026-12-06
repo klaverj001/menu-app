@@ -6,9 +6,9 @@ const Svg = ({ children, filled }: { children: ReactNode; filled?: boolean }) =>
   <svg viewBox="0 0 24 24" aria-hidden="true" {...line} fill={filled ? 'currentColor' : 'none'}>{children}</svg>
 )
 
-/** Plate with fork and knife. */
-export const MenuIcon = ({ active }: { active?: boolean }) => (
-  <Svg><circle cx="12" cy="12" r="5.5" fill={active ? 'currentColor' : 'none'} /><path d="M3 4v5a1.5 1.5 0 0 0 3 0V4M4.5 9v11M21 4c-1.7 0-2.5 2-2.5 5h2.5v11" /></Svg>
+/** Fork and knife: Lucide "utensils" (ISC License, Copyright (c) Lucide Contributors, https://lucide.dev). */
+export const MenuIcon = (_: { active?: boolean }) => (
+  <Svg><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" /><path d="M7 2v20" /><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7" /></Svg>
 )
 /** Shopping bag. */
 export const BagIcon = ({ active }: { active?: boolean }) => (
