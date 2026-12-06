@@ -55,13 +55,33 @@ export const priceToday = (p: StoreProduct, day: string) => unitPrice(p, day)
 export const basketTotal = (lines: DeliveryLine[], day: string) => lines.reduce((s, l) => s + lineTotal(l.product, l.count, day), 0)
 export const basketCount = (lines: DeliveryLine[]) => lines.reduce((s, l) => s + l.count, 0)
 
-/** AH's public link that puts these products in the AH basket of whoever opens it. */
-export function ahBasketLink(lines: DeliveryLine[]) {
-  return 'https://www.ah.nl/mijnlijst/add-multiple?' + lines.filter((l) => l.count > 0).map((l) => `p=${encodeURIComponent(l.product.id)}:${l.count}`).join('&')
+/** AH's public link that ADDS these amounts to the AH basket of whoever opens it (it can't set or read amounts). */
+export function ahBasketLink(add: { id: string; count: number }[]) {
+  return 'https://www.ah.nl/mijnlijst/add-multiple?' + add.map((a) => `p=${encodeURIComponent(a.id)}:${a.count}`).join('&')
+}
+
+/** What this phone already put in the AH basket for a delivery, so a second Bestellen only adds what is new.
+ *  Kept per phone: each person orders from their own AH account. */
+const sentKey = (deliveryId: string) => `ah-sent-${deliveryId}`
+export function ahAlreadySent(deliveryId: string): Record<string, number> {
+  try { return JSON.parse(localStorage.getItem(sentKey(deliveryId)) ?? '{}') } catch { return {} }
+}
+/** The amounts still to add to the AH basket: what is on the list minus what was already sent. */
+export function ahStillToAdd(deliveryId: string, lines: DeliveryLine[]) {
+  const sent = ahAlreadySent(deliveryId)
+  return lines.map((l) => ({ id: l.product.id, count: l.count - (sent[l.product.id] ?? 0) })).filter((a) => a.count > 0)
+}
+/** After Bestellen: remember the list as sent (or forget it, when nothing arrived at AH). */
+export function setAhSent(deliveryId: string, lines: DeliveryLine[] | null) {
+  if (!lines) { localStorage.removeItem(sentKey(deliveryId)); return }
+  // The AH basket now holds the list as it is (the app asked to take out what was too much).
+  localStorage.setItem(sentKey(deliveryId), JSON.stringify(Object.fromEntries(lines.map((l) => [l.product.id, l.count]))))
 }
 
 /** AH's own pages for the first time: logging in (with "make an account" on it) and the AH app. */
 export const AH_LOGIN = 'https://www.ah.nl/login'
+/** The AH basket itself, without adding anything. */
+export const AH_BASKET = 'https://www.ah.nl/mijnlijst'
 export const AH_APP = 'https://www.ah.nl/informatie/app'
 
 /** Remembered per phone: this person has an AH account and is logged in there. */

@@ -14,8 +14,8 @@ import { friendly } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import { PICNIC_APP, PICNIC_ERRORS, picnic } from '../lib/picnic'
 import {
-  AH_APP, AH_LOGIN, STORE_NAME, activeDeal, ahBasketLink, ahReady, ahSearch, basketCount, basketTotal, loadDeliveryItems,
-  markOrdered, priceToday, setAhReady, setItemCount, type DeliveryLine, type Store,
+  AH_APP, AH_BASKET, AH_LOGIN, STORE_NAME, activeDeal, ahBasketLink, ahAlreadySent, ahReady, ahSearch, ahStillToAdd, basketCount, basketTotal,
+  loadDeliveryItems, markOrdered, priceToday, setAhReady, setAhSent, setItemCount, type DeliveryLine, type Store,
 } from '../lib/shop'
 import { CheckIcon, CloseIcon, PlusIcon } from './Icons'
 import { Sheet, Toast, type ToastMsg } from './ui'
@@ -27,6 +27,7 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
   const [error, setError] = useState<string | null>(null)
   const [step, setStep] = useState<'guide' | 'confirm' | null>(null)
   const [sending, setSending] = useState(false)
+  const [tooMany, setTooMany] = useState<string[]>([])
   const [toast, setToast] = useState<ToastMsg | null>(null)
   const clearToast = useCallback(() => setToast(null), [])
   const id = delivery.id
@@ -77,7 +78,13 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
   async function order() {
     if (store === 'ah') {
       if (!ahReady()) { setStep('guide'); return }
-      window.open(ahBasketLink(lines ?? []), '_blank', 'noopener')
+      // AH's link only adds: send what is new since the last Bestellen on this phone, else just open the basket.
+      const add = ahStillToAdd(id, lines ?? [])
+      // It can't lower amounts either: what was sent before but is now less (or off the list) goes in the AH app.
+      const sent = ahAlreadySent(id)
+      setTooMany((lines ?? []).filter((l) => (sent[l.product.id] ?? 0) > l.count).map((l) => `${sent[l.product.id] - l.count}× ${l.product.name}`))
+      window.open(add.length ? ahBasketLink(add) : AH_BASKET, '_blank', 'noopener')
+      setAhSent(id, lines ?? [])
       setSent(true)
       setStep('confirm')
       return
@@ -186,13 +193,16 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
           <div className="body top">
             <h2>Staat alles bij {name}?</h2>
             {store === 'ah'
-              ? <p className="muted">De producten staan nu in je AH-mandje. Voeg daar toe wat je nog extra wilt, kies een bezorgmoment voor {fmtLong(day)} en bestel.</p>
+              ? <>
+                  <p className="muted">De producten staan nu in je AH-mandje. Voeg daar toe wat je nog extra wilt, kies een bezorgmoment voor {fmtLong(day)} en bestel.</p>
+                  {tooMany.length > 0 && <p className="small">Eerder stuurde je meer naar AH. Haal dit daar weg: {tooMany.join(', ')}.</p>}
+                </>
               : <p className="muted">De producten staan nu in je Picnic-mandje. Open de Picnic-app, voeg toe wat je nog extra wilt, kies een bezorgmoment voor {fmtLong(day)} en bestel.</p>}
             {store === 'picnic' && <a className="btn block" href={PICNIC_APP}>Open de Picnic-app</a>}
             <button className="btn order block" onClick={() => setOrdered(true)}>Ik heb besteld</button>
             {store === 'ah' && <>
-              <button className="btn ghost block" onClick={() => window.open(ahBasketLink(kept), '_blank', 'noopener')}>AH opnieuw openen</button>
-              <button className="btn ghost block" onClick={() => { setAhReady(false); setStep('guide') }}>Het lukte niet</button>
+              <a className="btn ghost block" href={AH_BASKET} target="_blank" rel="noopener">AH-mandje openen</a>
+              <button className="btn ghost block" onClick={() => { setAhSent(id, null); setAhReady(false); setStep('guide') }}>Het lukte niet</button>
             </>}
           </div>
         </Sheet>
