@@ -15,6 +15,19 @@ const ERRORS = {
   new_menu_nothing: 'Er zijn geen dagen meer om te veranderen: de boodschappen zijn al besteld.',
 }
 
+/** The banner while the planner works (top of the menu). */
+export function NewMenuBanner({ notes }: { notes: Note[] }) {
+  const working = notes.find((n) => n.kind === 'redo' && n.status === 'open')
+  if (!working) return null
+  return (
+    <div className="banner">
+      <span className="headline">Er komt een ander menu</span>
+      <p>De planner maakt een nieuw menu vanaf {fmtShort(working.from_date!)}, meestal binnen een paar minuten. Je krijgt een melding als het klaar is.</p>
+    </div>
+  )
+}
+
+/** The ask (end of the menu); hidden while a new menu is being made. */
 export default function NewMenu({ plan, notes, toast }: { plan: Plan; notes: Note[]; toast: (t: ToastMsg) => void }) {
   const [state, setState] = useState<State | null>(null)
   const [asking, setAsking] = useState(false)
@@ -37,12 +50,7 @@ export default function NewMenu({ plan, notes, toast }: { plan: Plan; notes: Not
     toast({ text: 'De planner maakt een ander menu' })
   }
 
-  if (working) return (
-    <div className="banner">
-      <span className="headline">Er komt een ander menu</span>
-      <p>De planner maakt een nieuw menu vanaf {fmtShort(working.from_date!)}, meestal binnen een paar minuten. Je krijgt een melding als het klaar is.</p>
-    </div>
-  )
+  if (working) return null
   if (!state?.from) return null
 
   return (

@@ -9,7 +9,7 @@ import DietPill from '../components/DietPill'
 import RecipeSheet from '../components/RecipeSheet'
 import InstallHint from '../components/InstallHint'
 import SwapSheet, { type SwapTarget } from '../components/SwapSheet'
-import NewMenu from '../components/NewMenu'
+import NewMenu, { NewMenuBanner } from '../components/NewMenu'
 import { BagIcon, ClockIcon, FlameIcon, SwapIcon } from '../components/Icons'
 import { Photo, Sheet, Toast, type ToastMsg } from '../components/ui'
 
@@ -84,6 +84,7 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
         </span>
       </header>
       <StatusBanner data={data} />
+      <NewMenuBanner notes={data.notes} />
       <InstallHint />
 
       {weeks.length === 0 && (
