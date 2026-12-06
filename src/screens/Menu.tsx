@@ -197,13 +197,13 @@ function MealCard({ d, slot, half, today, recipe, ordered, onOpen, onSwap }: Car
 /** A delivery in the menu: which days it buys for, and the way to its basket. */
 function DeliveryCard({ d, store }: { d: Delivery; store: Household['store'] }) {
   const done = d.status === 'ordered'
-  const days = d.covers_from && d.covers_to ? `${fmtWd(d.covers_from)} ${fmtShort(d.covers_from)} t/m ${fmtWd(d.covers_to)} ${fmtShort(d.covers_to)}` : null
+  const days = d.covers_from && d.covers_to ? `${fmtShort(d.covers_from)} t/m ${fmtShort(d.covers_to)}` : null
   const facts = [d.item_count ? `${d.item_count} producten` : null, d.total_cents ? euros(d.total_cents) : null].filter(Boolean).join(' · ')
   return (
     <a className={`card delivery-card ${done ? 'done' : ''}`} href={`#/shopping?d=${d.id}`}>
       <BagIcon active={!done} />
       <span className="grow">
-        <b>{done ? 'Besteld' : 'Boodschappen'} · bezorging {fmtWd(d.delivers_on)} {fmtShort(d.delivers_on)}</b><br />
+        <b>{done ? 'Besteld' : 'Boodschappen'} · bezorging {fmtShort(d.delivers_on)}</b><br />
         <span className="small muted">{[days && `Voor ${days}`, facts].filter(Boolean).join(' · ')}</span>
       </span>
       {!done && <span className="btn small">{store === 'ah' || store === 'picnic' ? 'Bestellen' : 'Bekijken'}</span>}

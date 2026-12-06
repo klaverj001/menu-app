@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { HouseholdData } from '../lib/data'
 import type { Delivery } from '../lib/types'
-import { euros, fmtDateTime, fmtShort, fmtWd, todayISO } from '../lib/dates'
+import { euros, fmtDateTime, fmtShort, todayISO } from '../lib/dates'
 import { friendly } from '../lib/errors'
 import { PICNIC_APP, PICNIC_ERRORS, cachedBasket, picnic, saveBasket, type Basket, type Line, type Product } from '../lib/picnic'
 import { CloseIcon, PlusIcon } from '../components/Icons'
@@ -48,7 +48,7 @@ function AhDeliveries({ upcoming }: { upcoming: Delivery[] }) {
         <div className="shelves" role="tablist" aria-label="Bezorgingen">
           {upcoming.map((d) => (
             <button key={d.id} role="tab" aria-selected={d.id === current?.id} className={`chip ${d.id === current?.id ? 'on' : ''}`}
-              onClick={() => setPick(d.id)}>{fmtWd(d.delivers_on)} {fmtShort(d.delivers_on)}{d.status === 'ordered' ? ' · besteld' : ''}</button>
+              onClick={() => setPick(d.id)}>{fmtShort(d.delivers_on)}{d.status === 'ordered' ? ' · besteld' : ''}</button>
           ))}
         </div>
       )}

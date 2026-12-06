@@ -52,10 +52,13 @@ function toRow(p: AhProduct, now: string) {
   const online = p.promotionType === 'AHONLINE'
   const deal = online ? undefined : label
   const normal = cents(p.priceBeforeBonus)
-  const price = online ? normal ?? cents(p.currentPrice) : cents(p.currentPrice ?? deal?.price ?? p.priceBeforeBonus)
+  // Multi-buy deals ("2 voor €3,99", "1+1 gratis", "2e halve prijs") only count for whole groups: keep the
+  // price of one, and let the app and planner apply the deal per group (src/lib/deals.ts).
+  const multi = !!deal && ['DISCOUNT_X_FOR_Y', 'DISCOUNT_X_PLUS_Y_FREE', 'DISCOUNT_ONE_HALF_PRICE'].includes(deal.code ?? '')
+  const price = online || multi ? normal ?? cents(p.currentPrice) : cents(p.currentPrice ?? deal?.price ?? p.priceBeforeBonus)
   return {
     store: 'ah', id: String(p.webshopId), name: p.title, brand: p.brand ?? null, unit: p.salesUnitSize ?? null,
-    price_cents: price, was_cents: deal && normal != null && price != null && normal > price ? normal : null,
+    price_cents: price, was_cents: deal && !multi && normal != null && price != null && normal > price ? normal : null,
     bonus: deal ? offerText(deal.defaultDescription ?? p.bonusMechanism ?? 'Bonus') : null,
     bonus_until: deal ? (p.bonusEndDate ?? null) : null,
     // Every deal, package deals included, so the planner can buy the amount that makes a deal count.

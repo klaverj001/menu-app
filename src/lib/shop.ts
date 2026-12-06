@@ -3,6 +3,7 @@
 // that basket to AH with AH's public "add to basket" link, so it lands in whatever AH account the person is
 // logged in with. We never see an AH login; choosing a slot and ordering happen at AH.
 import { supabase } from './supabase'
+import { lineTotal, unitPrice, type Offer } from './deals'
 
 export const STORE = 'ah'
 export const STORE_NAME = 'Albert Heijn'
@@ -11,6 +12,7 @@ export type StoreProduct = {
   store: string; id: string; name: string; brand: string | null; unit: string | null
   price_cents: number | null; was_cents: number | null; bonus: string | null; bonus_until: string | null; unit_price: string | null
   image: string | null; category: string | null; subcategory: string | null; nutriscore: string | null
+  offer: Offer | null
 }
 /** One line of a delivery's basket. count 0 = taken off the list (it can be put back). */
 export type DeliveryLine = { product: StoreProduct; count: number; planned: number; for_item: string | null }
@@ -39,9 +41,10 @@ export function activeDeal(p: StoreProduct, today: string) {
   return p.bonus && (!p.bonus_until || p.bonus_until >= today) ? { text: p.bonus, was: p.was_cents } : null
 }
 /** What one costs on that day. */
-export const priceToday = (p: StoreProduct, today: string) => (p.was_cents != null && !activeDeal(p, today) ? p.was_cents : p.price_cents) ?? 0
+export const priceToday = (p: StoreProduct, day: string) => unitPrice(p, day)
 
-export const basketTotal = (lines: DeliveryLine[], day: string) => lines.reduce((s, l) => s + priceToday(l.product, day) * l.count, 0)
+/** All lines on that day, multi-buy deals counted per whole group. */
+export const basketTotal = (lines: DeliveryLine[], day: string) => lines.reduce((s, l) => s + lineTotal(l.product, l.count, day), 0)
 export const basketCount = (lines: DeliveryLine[]) => lines.reduce((s, l) => s + l.count, 0)
 
 /** AH's public link that puts these products in the AH basket of whoever opens it. */

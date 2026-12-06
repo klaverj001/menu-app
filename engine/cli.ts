@@ -33,8 +33,12 @@
 //   ah-search <query> [query...]            orderable AH products matching every word (15 per query), with Bonus and package
 //                                           deals (offer: {kind bonus|online, text, buy, free, pct, price, until})
 //   fill-delivery <delivery-id> <file.json> the AH basket of one delivery: [{product_id, count, for_item}] where
-//                                           for_item is the exact `item` of its shopping line; replaces the basket,
+//                                           for_item is the exact `item` of its shopping line (several: joined with
+//                                           " | ", e.g. one 3-pack for three salads); lines without a product show
+//                                           as "zelf toevoegen bij AH"; replaces the basket,
 //                                           sets item_count/total_cents and status 'filled' (not when ordered)
+//   to-fill                                 deliveries still to order whose AH basket is empty, for every approved
+//                                           household (so switching to Albert Heijn always finds a basket ready)
 //   delivery-items <delivery-id>            what is in that basket now (count 0 = taken off by the household)
 //   link-picnic <hh> <token-file>           store a Picnic token for a household (engine only)
 //   picnic-token <hh>                       print a household's Picnic token (for the Python cart scripts)
@@ -44,6 +48,7 @@ import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 import * as webpush from 'web-push'
+import { lineTotal } from '../src/lib/deals.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -265,19 +270,26 @@ async function main() {
         merged.set(String(l.product_id), { product_id: String(l.product_id), count: (prev?.count ?? 0) + l.count, for_item: prev?.for_item ?? l.for_item ?? null })
       }
       const rows = [...merged.values()].map((l) => ({ delivery_id: id, store: 'ah', product_id: l.product_id, count: Math.min(l.count, 50), planned: Math.min(l.count, 50), for_item: l.for_item }))
-      const products = await must(db.from('products').select('id, price_cents, was_cents, bonus_until').eq('store', 'ah').in('id', rows.map((r) => r.product_id)))
+      const products = await must(db.from('products').select('id, price_cents, was_cents, bonus_until, offer').eq('store', 'ah').in('id', rows.map((r) => r.product_id)))
       const unknown = rows.filter((r) => !products.some((p) => p.id === r.product_id)).map((r) => r.product_id)
       if (unknown.length) fail(`not in the AH catalogue: ${unknown.join(', ')}`)
-      const price = (pid: string) => {   // the price on delivery day: Bonus only while it runs
-        const p = products.find((x) => x.id === pid)!
-        return (p.was_cents != null && p.bonus_until && p.bonus_until < d.delivers_on ? p.was_cents : p.price_cents) ?? 0
-      }
       await must(db.from('delivery_items').delete().eq('delivery_id', id).select('product_id'))
       if (rows.length) await must(db.from('delivery_items').insert(rows).select('product_id'))
       const item_count = rows.reduce((n, r) => n + r.count, 0)
-      const total_cents = rows.reduce((n, r) => n + price(r.product_id) * r.count, 0)
+      const total_cents = rows.reduce((n, r) => n + lineTotal(products.find((p) => p.id === r.product_id)!, r.count, d.delivers_on), 0)   // Bonus as on delivery day
       await must(db.from('deliveries').update({ item_count, total_cents, status: 'filled', updated_at: new Date().toISOString() }).eq('id', id).select('id'))
       out({ ok: true, products: rows.length, item_count, total_cents })
+      break
+    }
+    case 'to-fill': {
+      const ok = (await must(db.from('planner_access').select('household_id'))).map((r) => r.household_id)
+      const today = new Date().toISOString().slice(0, 10)
+      const ds = await must(db.from('deliveries').select('id, household_id, delivers_on, covers_from, covers_to, shopping')
+        .in('household_id', ok).gte('delivers_on', today).not('status', 'in', '(ordered,skipped)').order('delivers_on'))
+      const filled = new Set((await must(db.from('delivery_items').select('delivery_id').in('delivery_id', ds.map((d) => d.id)))).map((r) => r.delivery_id))
+      const hs = await must(db.from('households').select('id, store').in('id', ok))
+      out(ds.filter((d) => !filled.has(d.id) && (d.shopping ?? []).length)
+        .map((d) => ({ ...d, store: hs.find((h) => h.id === d.household_id)?.store ?? null })))
       break
     }
     case 'delivery-items':

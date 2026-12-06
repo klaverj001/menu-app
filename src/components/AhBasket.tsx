@@ -66,14 +66,13 @@ export default function AhBasket({ delivery }: { delivery: Delivery }) {
 
   const kept = lines.filter((l) => l.count > 0)
   const removed = lines.filter((l) => l.count === 0)
-  const covered = new Set(lines.map((l) => (l.for_item ?? '').toLowerCase()))
+  const covered = new Set(lines.flatMap((l) => (l.for_item ?? '').split(' | ').map((x) => x.toLowerCase())))
   const missing = delivery.shopping.filter((s) => !covered.has(s.item.toLowerCase()))
 
   if (!lines.length) {
     return (
       <>{head}
-        <div className="card empty"><p className="muted">De planner heeft de boodschappen voor deze bezorging nog niet bij {STORE_NAME} klaargezet. Dat gebeurt samen met het menu; je krijgt dan een melding.</p></div>
-        {delivery.shopping.length > 0 && <MissingList items={delivery.shopping.map((s) => s.item)} title="Boodschappenlijst" />}
+        <div className="card empty"><p className="muted">De planner zoekt de Albert Heijn-producten voor deze bezorging. Binnen een uur staat je mandje klaar; je krijgt dan een melding.</p></div>
       </>
     )
   }
@@ -105,7 +104,7 @@ export default function AhBasket({ delivery }: { delivery: Delivery }) {
           ))}
         </section>
       )}
-      {missing.length > 0 && <MissingList items={missing.map((s) => s.item)} title={`Niet gevonden bij ${STORE_NAME}`} />}
+      {missing.length > 0 && <MissingList items={missing.map((s) => s.item)} />}
 
       {!ordered && kept.length > 0 && (
         <div className="order-bar">
@@ -135,7 +134,7 @@ export default function AhBasket({ delivery }: { delivery: Delivery }) {
 function ProductRow({ l, day, locked, onChange }: { l: DeliveryLine; day: string; locked: boolean; onChange: (n: number) => void }) {
   const p = l.product
   const deal = activeDeal(p, day)
-  const forOther = l.for_item && !p.name.toLowerCase().includes(l.for_item.toLowerCase())
+  const forOther = l.for_item && !l.for_item.includes(' | ') && !p.name.toLowerCase().includes(l.for_item.toLowerCase())
   return (
     <div className="basket-row">
       {p.image ? <img src={p.image} alt="" loading="lazy" /> : <span className="noimg" />}
@@ -160,10 +159,11 @@ function ProductRow({ l, day, locked, onChange }: { l: DeliveryLine; day: string
   )
 }
 
-function MissingList({ items, title }: { items: string[]; title: string }) {
+/** Lines the planner found no AH product for: add these yourself in the AH app after Bestellen. */
+function MissingList({ items }: { items: string[] }) {
   return (
     <section className="card flush">
-      <div className="list-head"><h3>{title}</h3><span className="small muted">Zoek deze zelf bij AH</span></div>
+      <div className="list-head"><h3>Zelf toevoegen bij AH</h3><span className="small muted">Hier vond de planner geen goed AH-product voor</span></div>
       {items.map((item) => (
         <div key={item} className="list-row">
           <span className="grow">{item}</span>
