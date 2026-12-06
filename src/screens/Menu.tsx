@@ -10,12 +10,12 @@ import RecipeSheet from '../components/RecipeSheet'
 import InstallHint from '../components/InstallHint'
 import SwapSheet, { type SwapTarget } from '../components/SwapSheet'
 import NewMenu, { NewMenuBanner } from '../components/NewMenu'
-import WeekWish from '../components/WeekWish'
+import DayWishes from '../components/DayWishes'
+import { KIND } from '../lib/meals'
 import { BagIcon, ClockIcon, FlameIcon, SwapIcon } from '../components/Icons'
 import { Photo, Sheet, Toast, type ToastMsg } from '../components/ui'
 
 type Slot = SwapTarget['slot']
-const KIND: Record<Slot, string> = { breakfast: 'Ontbijt', lunch: 'Lunch', dinner: 'Avondeten' }
 
 export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isOwner: boolean }) {
   const [open, setOpen] = useState<Meal | null>(null)
@@ -115,7 +115,6 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
       {!working && weeks.map((w) => (
         <section key={w.name + w.days[0].day} className="section">
           <div className="week-title"><h3>{w.name}</h3>{w.theme && <span className="theme">{w.theme}</span>}</div>
-          <WeekWish householdId={data.household.id} days={w.days} notes={data.notes} today={today} ordered={ordered} toast={setToast} />
           {w.days.map((d) => {
             const note = awayNote(d.day)
             const away = d.away || !!note
@@ -128,6 +127,7 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
                   <h2>{fmtRelative(d.day)}</h2>
                   {!away && d.day >= today && d.dinner && <button className="btn ghost small" onClick={() => setAwayDay(d.day)}>Niet thuis?</button>}
                 </div>
+                <DayWishes day={d.day} notes={data.notes} toast={setToast} />
                 {away
                   ? (
                     <div className="away-strip">
@@ -165,7 +165,8 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
           </div>
         </Sheet>
       )}
-      {swap && <SwapSheet target={swap} onClose={() => setSwap(null)} onSwapped={(title, undo) => setToast({ text: `Veranderd in ${title}`, undo })} />}
+      {swap && <SwapSheet householdId={data.household.id} target={swap} onClose={() => setSwap(null)} onSwapped={(title, undo) => setToast({ text: `Veranderd in ${title}`, undo })}
+        onWished={() => setToast({ text: 'Wens doorgegeven aan de planner' })} />}
       {open && <RecipeSheet meal={open} recipe={recipe(open)} onClose={() => setOpen(null)} />}
       <Toast msg={toast} onDone={clearToast} />
     </>
