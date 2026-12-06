@@ -7,6 +7,8 @@ export default defineConfig(({ command }) => {
   const base = process.env.VITE_BASE ?? (command === 'build' ? '/menu-app/' : '/')
   return {
     base,
+    // Shown at the bottom of Huishouden, so we can tell which version a phone is running.
+    define: { __BUILD__: JSON.stringify(new Date().toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'short', timeStyle: 'short' })) },
     plugins: [
       react(),
       VitePWA({

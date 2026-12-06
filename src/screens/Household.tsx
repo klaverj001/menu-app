@@ -25,6 +25,7 @@ export default function HouseholdScreen({ data, me, onChange }: { data: Househol
       <section className="card flush">
         <button className="btn danger-text block" onClick={() => supabase.auth.signOut()}>Uitloggen</button>
       </section>
+      <p className="small muted" style={{ textAlign: 'center' }}>Versie {__BUILD__}</p>
       <Toast msg={toast} onDone={clearToast} />
     </>
   )
