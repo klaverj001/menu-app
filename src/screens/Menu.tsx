@@ -139,7 +139,7 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
           </div>
         </Sheet>
       )}
-      {swap && <SwapSheet target={swap} onClose={() => setSwap(null)} onSwapped={(title) => setToast({ text: `Veranderd in ${title}` })} />}
+      {swap && <SwapSheet target={swap} onClose={() => setSwap(null)} onSwapped={(title, undo) => setToast({ text: `Veranderd in ${title}`, undo })} />}
       {open && <RecipeSheet meal={open} recipe={recipe(open)} onClose={() => setOpen(null)} />}
       <Toast msg={toast} onDone={clearToast} />
     </>
@@ -178,7 +178,7 @@ function MealCard({ d, slot, half, today, recipe, ordered, onOpen, onSwap }: Car
       {canSwap && (
         <span className="swap">
           <button className="icon-btn" aria-label={`${KIND[slot]} veranderen`}
-            onClick={() => onSwap({ planId: d.plan_id, day: d.day, slot, title: meal.title })}>
+            onClick={() => onSwap({ planId: d.plan_id, day: d.day, slot, title: meal.title, recipe: meal.recipe })}>
             <SwapIcon /><span>Verander</span>
           </button>
         </span>
