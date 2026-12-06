@@ -426,3 +426,16 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 .sheet .basket { margin: 8px -4px 16px; }
 .search-bar.page { margin: 12px 0; }
 .kb-open .tabs, .kb-open .order-bar { display: none; }
+
+/* Huishouden: where the household shops */
+.store-choice { display: flex; gap: 8px; padding: 4px 16px 8px; flex-wrap: wrap; }
+.store-choice button { flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font: inherit; font-weight: 600; color: inherit; }
+.store-choice button.on { border-color: var(--green-700); background: var(--green-100); color: var(--green-700); }
+.store-choice button:disabled:not(.on) { opacity: 0.5; }
+
+/* Winkelen: first-time guide for ordering at AH */
+.ah-guide { margin-top: 12px; }
+.ah-guide h3 { margin: 0 0 8px; }
+.ah-guide ol { padding-left: 20px; margin: 0 0 16px; display: grid; gap: 12px; }
+.ah-guide li .btn { display: inline-flex; margin-top: 6px; }
+.linklike { background: none; border: 0; padding: 0; font: inherit; color: var(--green-700); text-decoration: underline; }

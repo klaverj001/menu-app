@@ -3,7 +3,7 @@ import type { HouseholdData } from '../lib/data'
 import { euros, todayISO } from '../lib/dates'
 import { friendly } from '../lib/errors'
 import { supabase } from '../lib/supabase'
-import { AH_ERRORS, AH_LIST, STORE_NAME, ah, activeDeal, basketCount, basketTotal, priceToday, loadAisles, loadBasket, searchProducts, setCount, type Aisle, type BasketLine, type StoreProduct } from '../lib/shop'
+import { AH_APP, AH_LOGIN, STORE_NAME, activeDeal, ahBasketLink, ahReady, clearBasket, setAhReady, basketCount, basketTotal, priceToday, loadAisles, loadBasket, searchProducts, setCount, type Aisle, type BasketLine, type StoreProduct } from '../lib/shop'
 import { BackIcon, ChevronIcon, CloseIcon, PlusIcon } from '../components/Icons'
 import { Sheet, Toast, type ToastMsg } from '../components/ui'
 
@@ -38,14 +38,12 @@ export default function Winkelen({ data }: { data: HouseholdData }) {
     try { await setCount(hh, p.id, count) } catch (e) { setBasket(before); setToast({ text: friendly(e) }) }
   }
 
-  /** Puts the basket on the household's AH list; ordering and the delivery slot happen in the AH app. */
-  async function order() {
-    try {
-      const { sent } = await ah.send(hh)
-      setBasket([]); setShowBasket(false)
-      setToast({ text: `${sent} producten staan op je lijst in de AH-app. Kies daar een bezorgmoment en bestel.` })
-      window.open(AH_LIST, '_blank')
-    } catch (e) { setToast({ text: friendly(e, AH_ERRORS) }); reload() }
+  /** After the products are in the AH basket, our own basket starts empty again. */
+  async function sent() {
+    const before = basket
+    setBasket([]); setShowBasket(false)
+    try { await clearBasket(hh); setToast({ text: 'Mandje leeggemaakt. Kies bij AH een bezorgmoment en bestel.' }) }
+    catch (e) { setBasket(before); setToast({ text: friendly(e) }) }
   }
   const countOf = (id: string) => basket.find((l) => l.product.id === id)?.count ?? 0
   const row = (p: StoreProduct) => <ProductRow key={p.id} p={p} count={countOf(p.id)} onChange={(n) => change(p, n)} />
@@ -76,8 +74,7 @@ export default function Winkelen({ data }: { data: HouseholdData }) {
           </button>
         </div>
       )}
-      {showBasket && <BasketSheet lines={basket} onChange={change} onClose={() => setShowBasket(false)} linked={data.household.ah_linked}
-        onOrder={order} />}
+      {showBasket && <BasketSheet lines={basket} onChange={change} onClose={() => setShowBasket(false)} onSent={sent} />}
       <Toast msg={toast} onDone={clearToast} />
     </>
   )
@@ -158,10 +155,11 @@ function ProductRow({ p, count, onChange }: { p: StoreProduct; count: number; on
   )
 }
 
-function BasketSheet({ lines, onChange, onClose, linked, onOrder }: {
-  lines: BasketLine[]; onChange: (p: StoreProduct, n: number) => void; onClose: () => void; linked: boolean; onOrder: () => Promise<void>
+function BasketSheet({ lines, onChange, onClose, onSent }: {
+  lines: BasketLine[]; onChange: (p: StoreProduct, n: number) => void; onClose: () => void; onSent: () => void
 }) {
-  const [busy, setBusy] = useState(false)
+  const [opened, setOpened] = useState(false)
+  const [ready, setReady] = useState(ahReady)
   return (
     <Sheet label="Mandje" onClose={onClose}>
       <h2>Mandje</h2>
@@ -169,16 +167,35 @@ function BasketSheet({ lines, onChange, onClose, linked, onOrder }: {
       <div className="basket">
         {lines.map((l) => <ProductRow key={l.product.id} p={l.product} count={l.count} onChange={(n) => onChange(l.product, n)} />)}
       </div>
-      {linked
+      {!ready
+        ? <AhFirstTime onDone={() => { setAhReady(true); setReady(true) }} />
+        : !opened
         ? <>
-          <button className="btn order block" disabled={busy || !lines.length} onClick={async () => { setBusy(true); await onOrder(); setBusy(false) }}>
-            {busy ? 'Even geduld…' : `Op mijn ${STORE_NAME}-lijst zetten`}</button>
-          <p className="small muted" style={{ textAlign: 'center' }}>Daarna kies je in de AH-app een bezorgmoment en bestel je zelf.</p>
+          <a className="btn order block" href={ahBasketLink(lines)} target="_blank" rel="noopener" onClick={() => setOpened(true)}>Bestellen bij {STORE_NAME}</a>
+          <p className="small muted" style={{ textAlign: 'center' }}>Dit zet alles in je eigen AH-mandje. Bezorgmoment kiezen en bestellen doe je bij AH.{' '}
+            <button className="linklike" onClick={() => { setAhReady(false); setReady(false) }}>Hoe werkt het?</button></p>
         </>
         : <>
-          <a className="btn order block" href="#/household">{STORE_NAME} koppelen</a>
-          <p className="small muted" style={{ textAlign: 'center' }}>Koppel je {STORE_NAME}-account onder Huishouden, dan zet je dit mandje met één tik in je AH-app.</p>
+          <button className="btn order block" onClick={onSent}>Alles staat bij AH, mandje leegmaken</button>
+          <button className="btn ghost block" onClick={() => setOpened(false)}>Nog niet, terug</button>
         </>}
     </Sheet>
+  )
+}
+
+/** The first time on this phone: an AH account and being logged in are needed, the AH app is not. */
+function AhFirstTime({ onDone }: { onDone: () => void }) {
+  return (
+    <div className="ah-guide">
+      <h3>Zo bestel je bij {STORE_NAME}</h3>
+      <ol>
+        <li><b>Een gratis AH-account.</b> Nog geen account? Op de inlogpagina van AH kun je er een maken.
+          <a className="btn ghost small" href={AH_LOGIN} target="_blank" rel="noopener">Inloggen of account maken</a></li>
+        <li><b>Ingelogd op deze telefoon.</b> Log in op ah.nl in je browser, of in de AH-app. Dan komen de producten in jouw mandje.</li>
+        <li><b>De AH-app is handig, maar niet nodig.</b> Bestellen kan ook gewoon op de website.
+          <a className="btn ghost small" href={AH_APP} target="_blank" rel="noopener">AH-app downloaden</a></li>
+      </ol>
+      <button className="btn order block" onClick={onDone}>Ik ben ingelogd bij AH</button>
+    </div>
   )
 }

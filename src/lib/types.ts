@@ -4,7 +4,8 @@ export type Household = {
   timezone: string
   deliveries: { days: string[]; window: string } | null
   picnic_linked: boolean
-  ah_linked: boolean
+  /** Where the household shops; null = just the shopping list. */
+  store: 'ah' | 'picnic' | null
 }
 
 export type Member = {

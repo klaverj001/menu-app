@@ -139,17 +139,20 @@ export default function App() {
       isOwner={me.role === 'owner'} startStep={Number(hashParam('step') ?? 0) || 0}
       onClose={() => { location.hash = '#/household'; reload() }} />
   }
+  // The Albert Heijn range only shows for households that shop at AH.
+  const ah = data.household.store === 'ah'
+  const tabs = TABS.filter((t) => t.route !== 'winkelen' || ah)
   return (
     <>
       <main className="app">
         {(route === 'menu' || route === 'welcome') && <MenuScreen data={data} isOwner={me.role === 'owner'} />}
-        {route === 'winkelen' && <Winkelen data={data} />}
+        {route === 'winkelen' && (ah ? <Winkelen data={data} /> : <MenuScreen data={data} isOwner={me.role === 'owner'} />)}
         {route === 'shopping' && <Shopping data={data} />}
         {route === 'notes' && <Notes data={data} me={me} onChange={reload} />}
         {route === 'household' && <HouseholdScreen data={data} me={me} onChange={reload} />}
       </main>
-      <nav className="tabs" aria-label="Hoofdmenu">
-        {TABS.map(({ route: r, label, Icon }) => {
+      <nav className="tabs" aria-label="Hoofdmenu" style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }}>
+        {tabs.map(({ route: r, label, Icon }) => {
           const active = route === r || (r === 'menu' && route === 'welcome')
           return (
             <a key={r} href={`#/${r}`} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}>

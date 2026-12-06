@@ -1,6 +1,6 @@
 // Winkelen: our own copy of the store's range (kept fresh by the catalog-sync function) and our own
-// basket per household. Only the `ah` function talks to the store: linking an account and "Bestellen",
-// which puts the basket on the household's AH list. Ordering itself happens in the AH app.
+// basket per household. Bestellen hands the basket to AH with AH's public "add to basket" link, so it lands
+// in whatever AH account the person is logged in with. We never see an AH login; ordering happens at AH.
 import { supabase } from './supabase'
 
 export const STORE = 'ah'
@@ -64,29 +64,22 @@ export const priceToday = (p: StoreProduct, today: string) => (p.was_cents != nu
 export const basketTotal = (lines: BasketLine[], today: string) => lines.reduce((s, l) => s + priceToday(l.product, today) * l.count, 0)
 export const basketCount = (lines: BasketLine[]) => lines.reduce((s, l) => s + l.count, 0)
 
-/** The household's AH account link, through the `ah` edge function (the AH key stays on the server). */
-async function ahCall<T>(householdId: string, action: 'start' | 'unlink' | 'send'): Promise<T> {
-  const { data, error } = await supabase.functions.invoke('ah', { body: { household_id: householdId, action } })
-  if (error) {
-    const ctx = (error as { context?: Response }).context
-    const code = ctx ? await ctx.json().then((b) => b?.error).catch(() => null) : null
-    throw new Error(code ?? error.message)
-  }
-  return data as T
+/** AH's public link that puts these products in the AH basket of whoever opens it. */
+export function ahBasketLink(lines: BasketLine[]) {
+  return 'https://www.ah.nl/mijnlijst/add-multiple?' + lines.map((l) => `p=${encodeURIComponent(l.product.id)}:${l.count}`).join('&')
 }
 
-export const ah = {
-  /** Opens AH's own login page through our relay; it comes back to Huishouden with ?ah=ok or ?ah=fout. */
-  link: async (hh: string) => { location.href = (await ahCall<{ url: string }>(hh, 'start')).url },
-  unlink: (hh: string) => ahCall(hh, 'unlink'),
-  send: (hh: string) => ahCall<{ sent: number }>(hh, 'send'),
-}
+/** AH's own pages for the first time: logging in (with "make an account" on it) and the AH app. */
+export const AH_LOGIN = 'https://www.ah.nl/login'
+export const AH_APP = 'https://www.ah.nl/informatie/app'
 
-/** Where the list is waiting; on a phone with the AH app this opens the app. */
-export const AH_LIST = 'https://www.ah.nl/mijnlijst'
+/** Remembered per phone: this person has an AH account and is logged in there. */
+const READY_KEY = 'ah-ready'
+export const ahReady = () => localStorage.getItem(READY_KEY) === '1'
+export const setAhReady = (on: boolean) => { if (on) localStorage.setItem(READY_KEY, '1'); else localStorage.removeItem(READY_KEY) }
 
-export const AH_ERRORS = {
-  ah_not_linked: 'Albert Heijn is nog niet gekoppeld. Koppel het onder Huishouden.',
-  ah_login_expired: 'De koppeling met Albert Heijn is verlopen. Koppel opnieuw onder Huishouden.',
-  ah_error: 'Albert Heijn reageert even niet. Probeer het straks opnieuw.',
+/** Empties our basket once it is in the AH basket. */
+export async function clearBasket(householdId: string) {
+  const { error } = await supabase.from('basket_items').delete().eq('household_id', householdId).eq('store', STORE)
+  if (error) throw error
 }
