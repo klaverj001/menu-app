@@ -510,6 +510,8 @@ async function main() {
       break
     case 'done':   // the app check finished its work: the next run may take new work
       rmSync(join(here, '.app-check.lock'), { force: true })
+      // The run is over: no more "the planner is working" loaders (a household still without a menu gets it again next run).
+      await must(db.from('household_status').update({ state: 'idle', headline: '', updated_at: new Date().toISOString() }).in('state', ['planning', 'reading']).select('household_id'))
       out({ ok: true })
       break
     case 'remind':

@@ -14,6 +14,7 @@ export default function Shopping({ data, isOwner, onChange }: { data: HouseholdD
   const { store, id, picnic_linked } = data.household
   return (
     <Deliveries upcoming={upcoming} doneLabel={store ? 'besteld' : 'gedaan'}
+      working={!!data.status && data.status.state === 'planning' && Date.now() - Date.parse(data.status.updated_at) < 3600_000}
       top={<StoreSwitch householdId={id} store={store} picnicLinked={picnic_linked} isOwner={isOwner} onChange={onChange} />}
       render={(d) => store
         ? <StoreBasket key={`${d.id}-${store}`} delivery={d} store={store} householdId={id} picnicLinked={picnic_linked} />
@@ -22,7 +23,7 @@ export default function Shopping({ data, isOwner, onChange }: { data: HouseholdD
 }
 
 /** A tab per coming delivery; it opens on the one from the menu link, else the first one still to do. */
-function Deliveries({ upcoming, top, doneLabel, render }: { upcoming: Delivery[]; top: React.ReactNode; doneLabel: string; render: (d: Delivery) => React.ReactNode }) {
+function Deliveries({ upcoming, top, doneLabel, working, render }: { upcoming: Delivery[]; top: React.ReactNode; doneLabel: string; working: boolean; render: (d: Delivery) => React.ReactNode }) {
   const asked = new URLSearchParams(location.hash.split('?')[1] ?? '').get('d')
   const [pick, setPick] = useState<string | null>(asked)
   const current = upcoming.find((d) => d.id === pick) ?? upcoming.find((d) => d.status !== 'ordered') ?? upcoming[0]
@@ -40,7 +41,10 @@ function Deliveries({ upcoming, top, doneLabel, render }: { upcoming: Delivery[]
       )}
       {current
         ? render(current)
-        : <div className="card empty"><p className="muted">Nog geen boodschappen gepland. Zodra de planner het menu maakt, staan ze hier per boodschappendag klaar.</p></div>}
+        : working
+          ? <div className="card empty" role="status"><span className="spinner" aria-hidden="true" /><h2>De planner zet je boodschappen klaar</h2>
+              <p className="muted">Per boodschappendag een mandje. Je krijgt een melding zodra het klaar is.</p></div>
+          : <div className="card empty"><p className="muted">Nog geen boodschappen gepland. Zodra de planner het menu maakt, staan ze hier per boodschappendag klaar.</p></div>}
     </>
   )
 }
