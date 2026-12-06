@@ -9,6 +9,7 @@ import DietPill from '../components/DietPill'
 import RecipeSheet from '../components/RecipeSheet'
 import InstallHint from '../components/InstallHint'
 import SwapSheet, { type SwapTarget } from '../components/SwapSheet'
+import NewMenu from '../components/NewMenu'
 import { BagIcon, ClockIcon, FlameIcon, SwapIcon } from '../components/Icons'
 import { Photo, Sheet, Toast, type ToastMsg } from '../components/ui'
 
@@ -129,6 +130,8 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
           })}
         </section>
       ))}
+
+      {plan && weeks.length > 0 && <NewMenu plan={plan} notes={data.notes} toast={setToast} />}
 
       {data.days.some((d) => d.day < today) && (
         <button className="btn ghost small" style={{ justifySelf: 'center' }} onClick={() => setShowPast(!showPast)}>

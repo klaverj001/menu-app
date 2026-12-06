@@ -440,3 +440,6 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 .tick-list .shop-item.done { background: var(--green-100); }
 .tick-list .shop-item.done .name { text-decoration: none; color: var(--green-900); font-weight: 600; }
 .tick-list .shop-item.done .count { color: var(--green-800); }
+
+/* Ander menu: the ask at the end of the menu. */
+.new-menu { display: grid; gap: 8px; justify-items: center; text-align: center; }

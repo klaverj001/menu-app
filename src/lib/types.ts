@@ -83,7 +83,7 @@ export type Note = {
   id: string
   household_id: string
   author: string
-  kind: 'note' | 'away' | 'swap'
+  kind: 'note' | 'away' | 'swap' | 'redo'
   from_date: string | null
   to_date: string | null
   body: string
