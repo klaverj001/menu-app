@@ -12,7 +12,7 @@ import { useStoreChoice } from './useStoreChoice'
 import type { Store } from '../lib/shop'
 
 type Props = { householdId: string; myName: string; myEmail: string; isOwner: boolean; startStep?: number; onClose: () => void }
-type TastePhoto = { slug: string; title: string; photo_path: string }
+type TastePhoto = { slug: string; title: string; photo_path: string; meals: string[] | null; base: string | null }
 type Invited = { name: string; email: string }
 
 const STEPS = ['Wie eet mee', 'Doelen', 'Koken', 'Maaltijden', 'Smaak', 'Vermijden', 'Boodschappen', 'Klaar']
@@ -49,9 +49,9 @@ export default function ProfileWizard({ householdId, myName, myEmail, isOwner, s
       if (!people.some((p) => p.me)) people = [{ name: myName, me: true }, ...people]
       setA({ appliances: ['Oven', 'Microwave'], ...saved, people, store })
     })
-    supabase.from('recipes').select('slug, title, photo_path').not('photo_path', 'is', null).order('title').limit(300).then(({ data }) => {
+    supabase.from('recipes').select('slug, title, photo_path, meals, base').not('photo_path', 'is', null).order('title').limit(300).then(({ data }) => {
       const seen = new Set<string>()
-      setPhotos(((data ?? []) as TastePhoto[]).filter((r) => !seen.has(r.slug) && seen.add(r.slug)))
+      setPhotos(mixed(((data ?? []) as TastePhoto[]).filter((r) => !seen.has(r.slug) && seen.add(r.slug))))
     })
   }, [householdId, myName])
 
@@ -342,4 +342,20 @@ function Done({ invited, onClose }: { invited: Invited[]; onClose: () => void })
       </div>
     </main>
   )
+}
+
+/** The taste photos in a varied order: one dish of each kind (meal + base: dinner kip, dinner vega, lunch soep,
+ *  breakfast kwark, ...) in turn, so every page shows a spread instead of a run of one kind (A-Z put eight chicken
+ *  dishes in a row). */
+function mixed(list: TastePhoto[]) {
+  const groups = new Map<string, TastePhoto[]>()
+  for (const r of list) {
+    const key = `${r.meals?.[0] ?? 'other'}/${r.base ?? 'other'}`
+    groups.set(key, [...(groups.get(key) ?? []), r])
+  }
+  // Rotate the meals too: dinner, lunch, breakfast, dinner, ... (dinners are the most groups, so they lead).
+  const lanes = [...groups.values()].sort((a, b) => b.length - a.length)
+  const out: TastePhoto[] = []
+  for (let i = 0; out.length < list.length; i++) for (const lane of lanes) if (lane[i]) out.push(lane[i])
+  return out
 }
