@@ -30,6 +30,27 @@ const TABS = [
   { route: 'household', label: 'Huishouden', Icon: PeopleIcon },
 ] as const
 
+/** Phones push fixed bars up above the keyboard. While someone types, the tab bar and other bottom bars
+ *  hide (body.kb-open); scrolling while a search field has focus closes the keyboard, like shop apps do. */
+function keyboardAware() {
+  const typing = (el: EventTarget | null) =>
+    el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'range'].includes(el.type))
+  const onFocus = (e: FocusEvent) => { if (typing(e.target)) document.body.classList.add('kb-open') }
+  const onBlur = () => setTimeout(() => { if (!typing(document.activeElement)) document.body.classList.remove('kb-open') }, 50)
+  const onScroll = (e: TouchEvent) => {
+    const el = document.activeElement
+    if (el instanceof HTMLInputElement && el.type === 'search' && !el.contains(e.target as Node)) el.blur()
+  }
+  document.addEventListener('focusin', onFocus)
+  document.addEventListener('focusout', onBlur)
+  document.addEventListener('touchmove', onScroll, { passive: true })
+  return () => {
+    document.removeEventListener('focusin', onFocus)
+    document.removeEventListener('focusout', onBlur)
+    document.removeEventListener('touchmove', onScroll)
+  }
+}
+
 function Loading() {
   return (
     <main className="app" aria-busy="true">
@@ -70,6 +91,8 @@ export default function App() {
     window.addEventListener('hashchange', onHash)
     return () => { data.subscription.unsubscribe(); window.removeEventListener('hashchange', onHash) }
   }, [])
+
+  useEffect(() => keyboardAware(), [])
 
   const userId = session?.user.id
   useEffect(() => {

@@ -425,3 +425,4 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 .basket-row .pill.bonus { justify-self: start; font-size: 12px; padding: 2px 8px; }
 .sheet .basket { margin: 8px -4px 16px; }
 .search-bar.page { margin: 12px 0; }
+.kb-open .tabs, .kb-open .order-bar { display: none; }
