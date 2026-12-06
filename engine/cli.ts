@@ -111,6 +111,7 @@ async function approved(): Promise<string[]> {
 }
 
 /** Web push to every phone of a household; dead subscriptions are removed. */
+const PUSH_TITLE = 40, PUSH_BODY = 90
 async function push(hh: string, title: string, body: string, o: { tag?: string; url?: string; urgent?: boolean } = {}) {
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) fail('engine/.env needs VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY')
   webpush.setVapidDetails(env.VAPID_SUBJECT ?? 'mailto:menu-app@example.invalid', env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY)
@@ -147,8 +148,8 @@ async function remindDue() {
     const t = (d.totals as Record<string, { items: number; total: number }> | null)?.[store]
     if (!t?.items) continue
     const day = new Date(d.delivers_on + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' })
-    await push(d.household_id, `Bestel je boodschappen voor ${day}`,
-      `Bezorging ${day}: ${t.items} producten, €${(t.total / 100).toFixed(2).replace('.', ',')}. Bestel op tijd, dan kun je nog een tijdvak kiezen.`,
+    await push(d.household_id, 'Bestel je boodschappen',
+      `Voor ${day}: ${t.items} producten, €${(t.total / 100).toFixed(2).replace('.', ',')}.`,
       { tag: 'order', url: '#/shopping', urgent: true })
     await must(db.from('deliveries').update({ reminded_at: new Date().toISOString() }).eq('id', d.id).select('id'))
     reminded++
@@ -453,6 +454,9 @@ async function main() {
     }
     case 'push': {
       const [hh, title, body] = args
+      // Phones cut long notifications off and the owner finds them too long: short title, one short line.
+      if (title.length > PUSH_TITLE || body.length > PUSH_BODY)
+        throw new Error(`push too long (title ${title.length}/${PUSH_TITLE}, body ${body.length}/${PUSH_BODY} characters): shorten it, the details belong in the app`)
       out(await push(hh, title, body, { tag: flag('tag'), url: flag('url'), urgent: args.includes('--urgent') }))
       break
     }

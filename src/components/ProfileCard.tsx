@@ -12,6 +12,7 @@ export default function ProfileCard({ householdId, userId, isOwner }: { househol
   const [progress, setProgress] = useState<Progress | null>(null)
   const [answers, setAnswers] = useState<Record<number, string>>({})
   const [saved, setSaved] = useState(false)
+  const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -48,13 +49,25 @@ export default function ProfileCard({ householdId, userId, isOwner }: { househol
     setRow({ ...row!, answers: next, updated_at: now }); setProgress({ ...progress!, start_now: true, ready: true })
   }
 
-  async function sendAnswers() {
-    setError(null)
-    const questions = row!.questions.map((q, i) => (answers[i]?.trim() ? { ...q, a: answers[i].trim() } : q))
-    const now = new Date().toISOString()
-    const { error } = await supabase.from('profiles').update({ questions, updated_at: now }).eq('household_id', householdId)
-    if (error) { setError(friendly(error)); return }
-    setRow({ ...row!, questions, updated_at: now }); setAnswers({}); setSaved(true)
+  // A form, so the keyboard's Return/Ga also sends. It merges into the questions as they are on the server now (the
+  // planner may have asked new ones meanwhile) and checks that the save really landed before saying thanks.
+  async function sendAnswers(e: React.FormEvent) {
+    e.preventDefault()
+    if (sending) return
+    setError(null); setSending(true)
+    try {
+      const typed = new Map(row!.questions.map((q, i) => [q.q, answers[i]?.trim()]).filter(([, a]) => a) as [string, string][])
+      const { data: cur, error: readError } = await supabase.from('profiles').select('questions').eq('household_id', householdId).single()
+      if (readError) throw readError
+      const questions = ((cur.questions ?? []) as PlannerQuestion[]).map((q) => (typed.has(q.q) ? { ...q, a: typed.get(q.q) } : q))
+      const now = new Date().toISOString()
+      const { data, error } = await supabase.from('profiles').update({ questions, updated_at: now }).eq('household_id', householdId).select('household_id')
+      if (error) throw error
+      if (!data?.length) throw new Error('not saved')
+      setRow({ ...row!, questions, updated_at: now }); setAnswers({}); setSaved(true)
+    } catch (err) {
+      setError(friendly(err))
+    } finally { setSending(false) }
   }
 
   return (
@@ -89,15 +102,15 @@ export default function ProfileCard({ householdId, userId, isOwner }: { househol
         )}
         {waiting && <p className="small muted">De planner leest je laatste wijzigingen, meestal binnen een paar minuten.</p>}
         {open.length > 0 && (
-          <div className="ask">
+          <form className="ask" onSubmit={sendAnswers}>
             <h3>De planner vraagt</h3>
             {open.map((q) => (
               <label key={q.i} className="field"><span className="lbl">{q.q}</span>
-                <input type="text" value={answers[q.i] ?? ''} onChange={(e) => { setAnswers({ ...answers, [q.i]: e.target.value }); setSaved(false) }} />
+                <input type="text" enterKeyHint="send" value={answers[q.i] ?? ''} onChange={(e) => { setAnswers({ ...answers, [q.i]: e.target.value }); setSaved(false) }} />
               </label>
             ))}
-            <button className="btn" disabled={!Object.values(answers).some((v) => v.trim())} onClick={sendAnswers}>Antwoorden versturen</button>
-          </div>
+            <button type="submit" className="btn" disabled={sending || !Object.values(answers).some((v) => v.trim())}>{sending ? 'Versturen…' : 'Antwoorden versturen'}</button>
+          </form>
         )}
         {saved && <p className="ok">Dank je! De planner leest het meestal binnen een paar minuten.</p>}
         {error && <p className="error" role="alert">{error}</p>}
