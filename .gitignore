@@ -32,3 +32,4 @@ tools/icon-gen/
 engine/.app-check.lock
 engine/watch.log
 engine/watch.log.old
+engine/watch.pid

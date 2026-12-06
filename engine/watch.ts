@@ -8,7 +8,7 @@
 // Claude gets a fixed set of tools (the engine, food photos, files under meal-planner) in dontAsk mode: anything
 // else is refused rather than waiting for an approval nobody can give. Log: engine/watch.log.
 import { spawn, spawnSync } from 'node:child_process'
-import { appendFileSync, readFileSync, statSync, renameSync, mkdirSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -34,7 +34,7 @@ function log(line: string) {
 
 function engine(cmd: string): any {
   const r = spawnSync(process.execPath, [CLI, cmd], { encoding: 'utf8', timeout: 60_000 })
-  if (r.status !== 0) throw new Error(`${cmd}: ${(r.stderr || r.stdout || '').trim().slice(0, 300)}`)
+  if (r.status !== 0) throw new Error(`${cmd}: exit ${r.status} ${r.signal ?? ''} ${r.error?.message ?? ''} ${(r.stderr || r.stdout || '').trim().slice(0, 300)}`)
   return r.stdout.trim() ? JSON.parse(r.stdout) : null
 }
 
@@ -68,8 +68,15 @@ async function tick() {
   try { await runClaude(todo) } finally { engine('done') }
 }
 
-log('watcher started')
+// One watcher at a time: the newest one writes its pid here, and an older copy that sees another pid quits.
+// (Stopping the Windows task ends the hidden window, but not always the node process inside it.)
+const PID = join(here, 'watch.pid')
+writeFileSync(PID, String(process.pid))
+const mine = () => { try { return readFileSync(PID, 'utf8').trim() === String(process.pid) } catch { return true } }
+
+log(`watcher started (pid ${process.pid})`)
 for (;;) {
+  if (!mine()) { log(`watcher ${process.pid} stops: a newer one took over`); process.exit(0) }
   try { await tick() } catch (e) { log(`error: ${(e as Error).message}`) }
   await new Promise((r) => setTimeout(r, EVERY_MS))
 }
