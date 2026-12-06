@@ -5,6 +5,8 @@ import { supabase } from '../lib/supabase'
 import { friendly } from '../lib/errors'
 import { disablePush, enablePush, pushState, type PushState } from '../lib/push'
 import ProfileCard from '../components/ProfileCard'
+import PicnicLink from '../components/PicnicLink'
+import { picnic } from '../lib/picnic'
 import { PlusIcon } from '../components/Icons'
 import { Field, Sheet, Toast, type ToastMsg } from '../components/ui'
 
@@ -19,22 +21,39 @@ export default function HouseholdScreen({ data, me, onChange }: { data: Househol
       <People data={data} me={me} onChange={onChange} toast={setToast} />
       <ProfileCard householdId={data.household.id} />
       <Notifications householdId={data.household.id} />
-      <section className="card flush">
-        <div className="list-head"><h3>Boodschappen</h3></div>
-        <div className="list-row">
-          <span className="grow">{data.household.picnic_linked ? 'Picnic gekoppeld' : 'Eigen boodschappen'}</span>
-        </div>
-        <p className="small muted" style={{ padding: '0 16px 16px' }}>
-          {data.household.picnic_linked
-            ? 'De planner vult jullie Picnic-mandje. Jij kiest een bezorgmoment en bestelt in de Picnic-app.'
-            : 'Je krijgt een boodschappenlijst onder Boodschappen.'}
-        </p>
-      </section>
+      <Groceries data={data} onChange={onChange} toast={setToast} />
       <section className="card flush">
         <button className="btn danger-text block" onClick={() => supabase.auth.signOut()}>Uitloggen</button>
       </section>
       <Toast msg={toast} onDone={clearToast} />
     </>
+  )
+}
+
+function Groceries({ data, onChange, toast }: { data: HouseholdData; onChange: () => void; toast: (t: ToastMsg) => void }) {
+  const [linking, setLinking] = useState(false)
+  const linked = data.household.picnic_linked
+  async function unlink() {
+    if (!confirm('Picnic ontkoppelen? De planner vult jullie mandje dan niet meer.')) return
+    try { await picnic.unlink(data.household.id); onChange(); toast({ text: 'Picnic ontkoppeld' }) } catch (e) { toast({ text: friendly(e) }) }
+  }
+  return (
+    <section className="card flush">
+      <div className="list-head"><h3>Boodschappen</h3></div>
+      <div className="list-row">
+        <span className="grow">{linked ? 'Picnic is gekoppeld' : 'Picnic is niet gekoppeld'}<br />
+          <span className="small muted">{linked
+            ? 'De planner vult jullie Picnic-mandje. Aanpassen en bestellen doe je onder Winkelmandje.'
+            : 'Koppel je Picnic-account, dan vult de planner jullie mandje. Zonder Picnic krijg je een boodschappenlijst.'}</span></span>
+      </div>
+      <div style={{ padding: '0 16px 16px' }}>
+        {linked
+          ? <button className="btn ghost small" onClick={unlink}>Ontkoppelen</button>
+          : <button className="btn small" onClick={() => setLinking(true)}>Picnic koppelen</button>}
+      </div>
+      {linking && <PicnicLink householdId={data.household.id} onClose={() => setLinking(false)}
+        onLinked={() => { setLinking(false); onChange(); toast({ text: 'Picnic is gekoppeld' }) }} />}
+    </section>
   )
 }
 

@@ -1,81 +1,165 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { HouseholdData } from '../lib/data'
-import type { Delivery, ShoppingItem } from '../lib/types'
+import type { Delivery } from '../lib/types'
 import { euros, fmtDateTime, fmtShort, todayISO } from '../lib/dates'
+import { friendly } from '../lib/errors'
+import { PICNIC_APP, PICNIC_ERRORS, picnic, type Basket, type Line, type Product } from '../lib/picnic'
+import { CloseIcon, PlusIcon } from '../components/Icons'
+import { Toast, type ToastMsg } from '../components/ui'
 
-const statusLabel: Record<Delivery['status'], string> = {
-  planned: 'Gepland',
-  filled: 'In je Picnic-mandje',
-  needs_order: 'Klaar om te bestellen',
-  ordered: 'Besteld',
-  fill_blocked: 'Even geduld',
-  skipped: 'Overgeslagen',
-}
-
+/** Winkelmandje: the real Picnic basket. Remove things, search and add others, then order in the Picnic app. */
 export default function Shopping({ data }: { data: HouseholdData }) {
   const today = todayISO()
   const upcoming = data.deliveries.filter((d) => d.delivers_on >= today && d.status !== 'skipped')
+  const open = upcoming.find((d) => d.status !== 'ordered')
+  const ordered = upcoming.filter((d) => d.status === 'ordered')
   return (
     <>
-      <header className="topbar"><h1>Boodschappen</h1></header>
-      {upcoming.length === 0 && (
-        <div className="card empty">
-          <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
-          <p className="muted">Nog geen boodschappenlijst. Die verschijnt hier zodra de planner jullie volgende boodschappen klaarzet.</p>
-        </div>
-      )}
-      {upcoming.map((d) => <DeliveryCard key={d.id} d={d} picnic={data.household.picnic_linked} />)}
+      <header className="topbar"><h1>Winkelmandje</h1></header>
+      {data.household.picnic_linked
+        ? <PicnicBasket householdId={data.household.id} delivery={open} />
+        : <PlainList delivery={open} />}
+      {ordered.map((d) => (
+        <details key={d.id} className="card flush ordered">
+          <summary className="list-row">
+            <span className="grow"><b>Besteld</b> · bezorging {fmtShort(d.delivers_on)}<br />
+              <span className="small muted">{[`${d.item_count ?? d.shopping.length} producten`, d.total_cents && euros(d.total_cents)].filter(Boolean).join(' · ')}</span></span>
+          </summary>
+          <div className="shop-list">{d.shopping.map((it) => <div key={it.item} className="shop-item"><span className="name">{it.item}</span><span className="count">{it.count > 1 ? `${it.count}×` : ''}</span></div>)}</div>
+        </details>
+      ))}
     </>
   )
 }
 
-function DeliveryCard({ d, picnic }: { d: Delivery; picnic: boolean }) {
-  // Ticks are per phone (handy in the shop), not shared.
-  const key = `ticks-${d.id}`
-  const [ticks, setTicks] = useState<Record<string, boolean>>(() => JSON.parse(localStorage.getItem(key) ?? '{}'))
-  useEffect(() => { localStorage.setItem(key, JSON.stringify(ticks)) }, [key, ticks])
+function PicnicBasket({ householdId, delivery }: { householdId: string; delivery?: Delivery }) {
+  const [basket, setBasket] = useState<Basket | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [toast, setToast] = useState<ToastMsg | null>(null)
+  const clearToast = useCallback(() => setToast(null), [])
 
-  const items = [...d.shopping].sort((a, b) => a.item.localeCompare(b.item, 'nl'))
-  const todo = items.filter((it) => !ticks[it.item])
-  const done = items.filter((it) => ticks[it.item])
-  const toggle = (it: ShoppingItem, on: boolean) => setTicks({ ...ticks, [it.item]: on })
-  const row = (it: ShoppingItem) => (
-    <label key={it.item} className={`shop-item ${ticks[it.item] ? 'done' : ''}`}>
-      <input type="checkbox" checked={!!ticks[it.item]} onChange={(e) => toggle(it, e.target.checked)} />
-      <span className="name">{it.item}</span>
-      <span className="count">{it.count > 1 ? `${it.count}×` : ''}</span>
-    </label>
-  )
+  const load = useCallback(() => {
+    picnic.basket(householdId).then((b) => { setBasket(b); setError(null) }).catch((e) => setError(friendly(e, PICNIC_ERRORS)))
+  }, [householdId])
+  useEffect(() => { load() }, [load])
+
+  async function change(p: Product, delta: number) {
+    setBusy(p.id)
+    try {
+      const next = delta > 0 ? await picnic.add(householdId, p.id, delta) : await picnic.remove(householdId, p.id, -delta)
+      setBasket(next)
+      return true
+    } catch (e) { setToast({ text: friendly(e, PICNIC_ERRORS) }); return false }
+    finally { setBusy(null) }
+  }
+  async function removeLine(l: Line) {
+    if (await change(l, -l.count)) setToast({ text: `${l.name} verwijderd`, undo: () => { change(l, l.count) } })
+  }
+  async function add(p: Product) {
+    if (await change(p, 1)) setToast({ text: `${p.name} toegevoegd` })
+  }
 
   return (
-    <section className="card flush">
-      <div className="delivery-head">
-        <h3>{picnic ? 'Bezorging' : 'Boodschappen voor'} {fmtShort(d.delivers_on)}</h3>
-        <span><span className={`pill ${d.status === 'needs_order' ? 'order' : ''}`}>{d.status === 'fill_blocked' ? 'Even geduld: Picnic is druk' : statusLabel[d.status]}</span></span>
-        <p className="small muted">
-          {[d.covers_from && d.covers_to && `Voor ${fmtShort(d.covers_from)} – ${fmtShort(d.covers_to)}`,
-            `${d.item_count ?? items.length} producten`, d.total_cents && euros(d.total_cents)].filter(Boolean).join(' · ')}
-        </p>
-        {picnic && d.cutoff_at && d.status !== 'ordered' && (
-          <p className="due">Bestel vóór {fmtDateTime(d.cutoff_at)}{d.slot_hint ? ` · kies ${d.slot_hint}` : ''}</p>
-        )}
-      </div>
-      {items.length > 0 && (
-        <div className="progress-row">
-          <div className="bar"><div style={{ width: `${(done.length / items.length) * 100}%` }} /></div>
-          <span>{done.length} van {items.length}</span>
+    <>
+      <Search householdId={householdId} onAdd={add} busy={busy} />
+      {delivery && delivery.cutoff_at && (
+        <p className="basket-due">Voor de bezorging van {fmtShort(delivery.delivers_on)} · bestel vóór {fmtDateTime(delivery.cutoff_at)}{delivery.slot_hint ? ` · kies ${delivery.slot_hint}` : ''}</p>
+      )}
+      {error && <div className="card"><p className="error" role="alert">{error}</p><button className="btn ghost small" onClick={load}>Opnieuw proberen</button></div>}
+      {!basket && !error && <div className="card"><p className="muted">Mandje ophalen bij Picnic…</p></div>}
+      {basket && basket.lines.length === 0 && <div className="card empty"><p className="muted">Je Picnic-mandje is leeg. De planner vult het voor de volgende bezorging.</p></div>}
+      {basket && basket.lines.length > 0 && (
+        <section className="card flush">
+          <div className="basket">
+            {basket.lines.map((l) => (
+              <div key={l.id} className={`basket-row ${busy === l.id ? 'busy' : ''}`}>
+                {l.image ? <img src={l.image} alt="" loading="lazy" /> : <span className="noimg" />}
+                <span className="info">
+                  <span className="name">{l.name}</span>
+                  <span className="small muted">{[l.unit, l.price != null && euros(l.price)].filter(Boolean).join(' · ')}</span>
+                </span>
+                <span className="stepper">
+                  <button aria-label={l.count > 1 ? `Eén ${l.name} minder` : `${l.name} verwijderen`} disabled={!!busy}
+                    onClick={() => (l.count > 1 ? change(l, -1) : removeLine(l))}>{l.count > 1 ? '−' : <CloseIcon />}</button>
+                  <span className="n">{l.count}</span>
+                  <button aria-label={`Eén ${l.name} meer`} disabled={!!busy} onClick={() => change(l, 1)}>+</button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {basket && basket.lines.length > 0 && (
+        <div className="order-bar">
+          <a className="btn order block" href={PICNIC_APP}>Bestellen in Picnic{basket.total_cents != null ? ` · ${euros(basket.total_cents)}` : ''}</a>
+          <p className="small muted">Je kiest het tijdvak en bestelt in de Picnic-app. {basket.total_count} producten.</p>
         </div>
       )}
-      <div className="shop-list">{todo.map(row)}</div>
-      {done.length > 0 && (
-        <details className="done-group">
-          <summary>Afgevinkt ({done.length})</summary>
-          <div className="shop-list">{done.map(row)}</div>
-          <div style={{ padding: '0 16px 12px' }}>
-            <button className="btn ghost small" onClick={() => setTicks({})}>Alles weer aanzetten</button>
+      <Toast msg={toast} onDone={clearToast} />
+    </>
+  )
+}
+
+function Search({ householdId, onAdd, busy }: { householdId: string; onAdd: (p: Product) => void; busy: string | null }) {
+  const [term, setTerm] = useState('')
+  const [results, setResults] = useState<Product[] | null>(null)
+  const [state, setState] = useState<'idle' | 'loading' | string>('idle')
+  const asked = useRef('')
+
+  async function go(e: React.FormEvent) {
+    e.preventDefault()
+    const q = term.trim()
+    if (!q) return
+    asked.current = q
+    setState('loading')
+    try {
+      const items = await picnic.search(householdId, q)
+      if (asked.current === q) { setResults(items); setState('idle') }
+    } catch (err) { setState(friendly(err, PICNIC_ERRORS)) }
+  }
+  const close = () => { setTerm(''); setResults(null); setState('idle') }
+
+  return (
+    <section className="search">
+      <form onSubmit={go} className="search-bar" role="search">
+        <input type="search" enterKeyHint="search" placeholder="Iets anders zoeken bij Picnic" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Zoeken bij Picnic" />
+        {(results || term) && <button type="button" className="icon-btn" aria-label="Zoeken sluiten" onClick={close}><CloseIcon /></button>}
+      </form>
+      {state === 'loading' && <p className="small muted">Zoeken…</p>}
+      {state !== 'idle' && state !== 'loading' && <p className="error" role="alert">{state}</p>}
+      {results && (
+        <div className="card flush">
+          {results.length === 0 && <p className="muted" style={{ padding: 16 }}>Niets gevonden. Probeer een ander woord.</p>}
+          <div className="basket">
+            {results.map((p) => (
+              <div key={p.id} className={`basket-row ${busy === p.id ? 'busy' : ''}`}>
+                {p.image ? <img src={p.image} alt="" loading="lazy" /> : <span className="noimg" />}
+                <span className="info">
+                  <span className="name">{p.name}</span>
+                  <span className="small muted">{[p.unit, p.price != null && euros(p.price)].filter(Boolean).join(' · ')}</span>
+                </span>
+                <button className="add" aria-label={`${p.name} toevoegen`} disabled={!!busy} onClick={() => onAdd(p)}><PlusIcon /></button>
+              </div>
+            ))}
           </div>
-        </details>
+        </div>
       )}
     </section>
+  )
+}
+
+/** Households without Picnic: just the list of what to buy, and a way to link Picnic. */
+function PlainList({ delivery }: { delivery?: Delivery }) {
+  const link = <div className="card"><p className="muted">Gebruik je Picnic? Koppel je account, dan staat hier je echte mandje.</p><a className="btn small" href="#/household">Picnic koppelen</a></div>
+  if (!delivery) return <>{link}<div className="card empty"><p className="muted">Nog geen boodschappenlijst. Die verschijnt hier zodra de planner jullie volgende boodschappen klaarzet.</p></div></>
+  const items = [...delivery.shopping].sort((a, b) => a.item.localeCompare(b.item, 'nl'))
+  return (
+    <>{link}
+    <section className="card flush">
+      <div className="list-head"><h3>Boodschappen voor {fmtShort(delivery.delivers_on)}</h3></div>
+      <div className="shop-list">{items.map((it) => <div key={it.item} className="shop-item"><span className="name">{it.item}</span><span className="count">{it.count > 1 ? `${it.count}×` : ''}</span></div>)}</div>
+    </section>
+    </>
   )
 }

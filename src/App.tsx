@@ -23,7 +23,7 @@ const hashParam = (k: string) => new URLSearchParams(location.hash.split('?')[1]
 
 const TABS = [
   { route: 'menu', label: 'Menu', Icon: MenuIcon },
-  { route: 'shopping', label: 'Boodschappen', Icon: BagIcon },
+  { route: 'shopping', label: 'Winkelmandje', Icon: BagIcon },
   { route: 'notes', label: 'Wensen', Icon: ChatIcon },
   { route: 'household', label: 'Huishouden', Icon: PeopleIcon },
 ] as const
