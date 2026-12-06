@@ -7,18 +7,20 @@ import { PICNIC_APP, PICNIC_ERRORS, cachedBasket, picnic, saveBasket, type Baske
 import { CloseIcon, PlusIcon } from '../components/Icons'
 import { Toast, type ToastMsg } from '../components/ui'
 
-/** Winkelmandje: the real Picnic basket. Remove things, search and add others, then order in the Picnic app. */
+/** Winkelmandje: for a Picnic household the real Picnic basket (remove, search and add, then order in the Picnic
+ *  app); otherwise the planner's shopping list. AH households fill their basket under Winkelen. */
 export default function Shopping({ data }: { data: HouseholdData }) {
   const today = todayISO()
   const upcoming = data.deliveries.filter((d) => d.delivers_on >= today && d.status !== 'skipped')
   const open = upcoming.find((d) => d.status !== 'ordered')
   const ordered = upcoming.filter((d) => d.status === 'ordered')
+  const store = data.household.store
   return (
     <>
-      <header className="topbar"><h1>Winkelmandje</h1></header>
-      {data.household.picnic_linked
+      <header className="topbar"><h1>{store === 'ah' ? 'Boodschappenlijst' : 'Winkelmandje'}</h1></header>
+      {store === 'picnic' && data.household.picnic_linked
         ? <PicnicBasket householdId={data.household.id} delivery={open} />
-        : <PlainList delivery={open} />}
+        : <PlainList delivery={open} hint={<StoreHint store={store} />} />}
       {ordered.map((d) => (
         <details key={d.id} className="card flush ordered">
           <summary className="list-row">
@@ -176,8 +178,14 @@ function Search({ householdId, onAdd, busy }: { householdId: string; onAdd: (p: 
 }
 
 /** Households without Picnic: just the list of what to buy, and a way to link Picnic. */
-function PlainList({ delivery }: { delivery?: Delivery }) {
-  const link = <div className="card"><p className="muted">Gebruik je Picnic? Koppel je account, dan staat hier je echte mandje.</p><a className="btn small" href="#/household">Picnic koppelen</a></div>
+/** What to do with the list, depending on where the household shops. */
+function StoreHint({ store }: { store: 'ah' | 'picnic' | null }) {
+  if (store === 'ah') return <div className="card"><p className="muted">Dit is de lijst van de planner. Zoek de producten op onder Winkelen en zet ze in je mandje; daar bestel je bij Albert Heijn.</p><a className="btn small" href="#/winkelen">Naar Winkelen</a></div>
+  if (store === 'picnic') return <div className="card"><p className="muted">Koppel je Picnic-account, dan staat hier je echte Picnic-mandje.</p><a className="btn small" href="#/household">Picnic koppelen</a></div>
+  return <div className="card"><p className="muted">Doen jullie boodschappen bij Albert Heijn of Picnic? Kies het onder Huishouden, dan kun je vanuit de app bestellen.</p><a className="btn small" href="#/household">Winkel kiezen</a></div>
+}
+
+function PlainList({ delivery, hint: link }: { delivery?: Delivery; hint: React.ReactNode }) {
   if (!delivery) return <>{link}<div className="card empty"><p className="muted">Nog geen boodschappenlijst. Die verschijnt hier zodra de planner jullie volgende boodschappen klaarzet.</p></div></>
   const items = [...delivery.shopping].sort((a, b) => a.item.localeCompare(b.item, 'nl'))
   return (

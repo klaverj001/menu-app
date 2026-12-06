@@ -141,7 +141,7 @@ export default function App() {
   }
   // The Albert Heijn range only shows for households that shop at AH.
   const ah = data.household.store === 'ah'
-  const tabs = TABS.filter((t) => t.route !== 'winkelen' || ah)
+  const tabs = TABS.filter((t) => t.route !== 'winkelen' || ah).map((t) => (ah && t.route === 'shopping' ? { ...t, label: 'Lijstje' } : t))
   return (
     <>
       <main className="app">
