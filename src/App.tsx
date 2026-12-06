@@ -34,18 +34,30 @@ function keyboardAware() {
   const typing = (el: EventTarget | null) =>
     el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'range'].includes(el.type))
   const onFocus = (e: FocusEvent) => { if (typing(e.target)) document.body.classList.add('kb-open') }
-  const onBlur = () => setTimeout(() => { if (!typing(document.activeElement)) document.body.classList.remove('kb-open') }, 50)
+  // Also check again on any tap, page change or keyboard resize: iOS Safari sends no focusout when a focused
+  // field disappears (a sheet closing), which would otherwise leave the tab bar hidden for good.
+  const settle = () => { if (!typing(document.activeElement)) document.body.classList.remove('kb-open') }
+  const onBlur = () => setTimeout(settle, 50)
   const onScroll = (e: TouchEvent) => {
     const el = document.activeElement
     if (el instanceof HTMLInputElement && el.type === 'search' && !el.contains(e.target as Node)) el.blur()
   }
+  const vv = window.visualViewport
   document.addEventListener('focusin', onFocus)
   document.addEventListener('focusout', onBlur)
   document.addEventListener('touchmove', onScroll, { passive: true })
+  document.addEventListener('touchstart', settle, { passive: true })
+  document.addEventListener('visibilitychange', settle)
+  window.addEventListener('hashchange', settle)
+  vv?.addEventListener('resize', settle)
   return () => {
     document.removeEventListener('focusin', onFocus)
     document.removeEventListener('focusout', onBlur)
     document.removeEventListener('touchmove', onScroll)
+    document.removeEventListener('touchstart', settle)
+    document.removeEventListener('visibilitychange', settle)
+    window.removeEventListener('hashchange', settle)
+    vv?.removeEventListener('resize', settle)
   }
 }
 
