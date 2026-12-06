@@ -215,6 +215,7 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
               ? <>
                   <p className="muted">De producten staan nu in je AH-mandje. Voeg daar toe wat je nog extra wilt, kies een bezorgmoment voor {fmtLong(day)} en bestel.</p>
                   {tooMany.length > 0 && <p className="small">Eerder stuurde je meer naar AH. Haal dit daar weg: {tooMany.join(', ')}.</p>}
+                  <p className="small muted">Zie je een wit scherm als je terugkomt? Dat is je iPhone-browser die de link opende. Tik op het kruisje linksboven.</p>
                 </>
               : <p className="muted">De producten staan nu in je Picnic-mandje. Open de Picnic-app, voeg toe wat je nog extra wilt, kies een bezorgmoment voor {fmtLong(day)} en bestel.</p>}
             {store === 'picnic' && <a className="btn block" href={PICNIC_APP}>Open de Picnic-app</a>}
