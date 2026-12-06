@@ -1,41 +1,52 @@
-// The Albert Heijn basket of one delivery: what the planner picked for the meals that delivery covers.
-// Take off what you still have at home, then Bestellen puts the rest in your own AH basket; extras,
-// the delivery slot and paying happen at AH. Afterwards "Ik heb besteld" marks the delivery ordered.
+// The basket of one delivery at the household's store: what the planner picked for the meals that delivery
+// covers. Take off what you still have at home, then Bestellen puts the rest in the store's own basket;
+// extras, the delivery slot and paying happen in the store's app. Afterwards "Ik heb besteld" marks the
+// delivery ordered.
+// Albert Heijn: AH's public "add to basket" link, for whoever is logged in at AH on this phone (the app can't
+// see that, so a short guide asks first). Picnic: through the linked Picnic account, so Bestellen stays
+// blocked until Picnic is linked under Huishouden.
 import { useCallback, useEffect, useState } from 'react'
 import type { Delivery } from '../lib/types'
 import { euros, fmtLong, fmtShort } from '../lib/dates'
 import { friendly } from '../lib/errors'
 import { supabase } from '../lib/supabase'
+import { PICNIC_APP, PICNIC_ERRORS, picnic } from '../lib/picnic'
 import {
   AH_APP, AH_LOGIN, STORE_NAME, activeDeal, ahBasketLink, ahReady, ahSearch, basketCount, basketTotal, loadDeliveryItems,
-  markOrdered, priceToday, setAhReady, setItemCount, type DeliveryLine,
+  markOrdered, priceToday, setAhReady, setItemCount, type DeliveryLine, type Store,
 } from '../lib/shop'
 import { CloseIcon, PlusIcon } from './Icons'
 import { Sheet, Toast, type ToastMsg } from './ui'
 
-export default function AhBasket({ delivery }: { delivery: Delivery }) {
+type Props = { delivery: Delivery; store: Store; householdId: string; picnicLinked: boolean }
+
+export default function StoreBasket({ delivery, store, householdId, picnicLinked }: Props) {
   const [lines, setLines] = useState<DeliveryLine[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [step, setStep] = useState<'guide' | 'confirm' | null>(null)
+  const [sending, setSending] = useState(false)
   const [toast, setToast] = useState<ToastMsg | null>(null)
   const clearToast = useCallback(() => setToast(null), [])
   const id = delivery.id
   const day = delivery.delivers_on
   const ordered = delivery.status === 'ordered'
+  const name = STORE_NAME[store]
 
-  const load = useCallback(() => { loadDeliveryItems(id).then((l) => { setLines(l); setError(null) }).catch((e) => setError(friendly(e))) }, [id])
+  const load = useCallback(() => {
+    loadDeliveryItems(id, store).then((l) => { setLines(l); setError(null) }).catch((e) => setError(friendly(e)))
+  }, [id, store])
   useEffect(() => {
     load()
-    const ch = supabase.channel(`delivery-${id}`)
+    const ch = supabase.channel(`delivery-${id}-${store}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'delivery_items', filter: `delivery_id=eq.${id}` }, load).subscribe()
     return () => { supabase.removeChannel(ch) }
-  }, [id, load])
+  }, [id, store, load])
 
   async function change(l: DeliveryLine, count: number) {
     if (!lines) return
     const before = lines
     setLines(lines.map((x) => (x.product.id === l.product.id ? { ...x, count } : x)))
-    try { await setItemCount(id, l.product.id, count) } catch (e) { setLines(before); setToast({ text: friendly(e) }) }
+    try { await setItemCount(id, store, l.product.id, count) } catch (e) { setLines(before); setToast({ text: friendly(e) }) }
   }
 
   async function setOrdered(on: boolean) {
@@ -46,10 +57,17 @@ export default function AhBasket({ delivery }: { delivery: Delivery }) {
     } catch (e) { setToast({ text: friendly(e) }) }
   }
 
-  function order() {
-    if (!ahReady()) { setStep('guide'); return }
-    window.open(ahBasketLink(lines ?? []), '_blank', 'noopener')
-    setStep('confirm')
+  async function order() {
+    if (store === 'ah') {
+      if (!ahReady()) { setStep('guide'); return }
+      window.open(ahBasketLink(lines ?? []), '_blank', 'noopener')
+      setStep('confirm')
+      return
+    }
+    setSending(true)
+    try { await picnic.send(householdId, id); setStep('confirm') }
+    catch (e) { setToast({ text: friendly(e, PICNIC_ERRORS) }) }
+    finally { setSending(false) }
   }
 
   const head = (
@@ -64,25 +82,26 @@ export default function AhBasket({ delivery }: { delivery: Delivery }) {
   if (error) return <>{head}<div className="card"><p className="error" role="alert">{error}</p><button className="btn small" onClick={load}>Opnieuw</button></div></>
   if (!lines) return <>{head}<div className="skel" style={{ height: 320 }} /></>
 
+  if (!lines.length) {
+    return (
+      <>{head}
+        <div className="card empty"><p className="muted">De planner zoekt de {name}-producten voor deze bezorging. Binnen een uur staat je mandje klaar; je krijgt dan een melding.</p></div>
+      </>
+    )
+  }
+
   const kept = lines.filter((l) => l.count > 0)
   const removed = lines.filter((l) => l.count === 0)
   const covered = new Set(lines.flatMap((l) => (l.for_item ?? '').split(' | ').map((x) => x.toLowerCase())))
   const missing = delivery.shopping.filter((s) => !covered.has(s.item.toLowerCase()))
-
-  if (!lines.length) {
-    return (
-      <>{head}
-        <div className="card empty"><p className="muted">De planner zoekt de Albert Heijn-producten voor deze bezorging. Binnen een uur staat je mandje klaar; je krijgt dan een melding.</p></div>
-      </>
-    )
-  }
+  const blocked = store === 'picnic' && !picnicLinked
 
   return (
     <>
       {head}
       {ordered && (
         <div className="card ordered-note">
-          <b>Besteld bij {STORE_NAME}</b>
+          <b>Besteld bij {name}</b>
           <p className="small muted">Klopt dat niet? Dan kun je het nog terugzetten.</p>
           <button className="btn ghost small" onClick={() => setOrdered(false)}>Nog niet besteld</button>
         </div>
@@ -104,26 +123,38 @@ export default function AhBasket({ delivery }: { delivery: Delivery }) {
           ))}
         </section>
       )}
-      {missing.length > 0 && <MissingList items={missing.map((s) => s.item)} />}
+      {missing.length > 0 && <MissingList store={store} items={missing.map((s) => s.item)} />}
 
       {!ordered && kept.length > 0 && (
         <div className="order-bar">
-          <button className="btn order block" onClick={order}>Bestellen bij {STORE_NAME} · {euros(basketTotal(kept, day))}</button>
+          {blocked
+            ? <>
+                <a className="btn order block" href="#/household">Koppel eerst Picnic om te bestellen</a>
+                <p className="small muted">Daarna zet Bestellen dit mandje in je Picnic-app.</p>
+              </>
+            : <button className="btn order block" disabled={sending} onClick={order}>
+                {sending ? `Mandje naar ${name}…` : `Bestellen bij ${name} · ${euros(basketTotal(kept, day))}`}
+              </button>}
         </div>
       )}
 
       {step === 'guide' && (
-        <Sheet label={`Bestellen bij ${STORE_NAME}`} onClose={() => setStep(null)}>
+        <Sheet label={`Bestellen bij ${name}`} onClose={() => setStep(null)}>
           <AhFirstTime onDone={() => { setAhReady(true); setStep(null); order() }} />
         </Sheet>
       )}
       {step === 'confirm' && (
         <Sheet label="Besteld?" onClose={() => setStep(null)}>
-          <h2>Staat alles bij {STORE_NAME}?</h2>
-          <p className="muted">De producten staan nu in je AH-mandje. Voeg daar toe wat je nog extra wilt, kies een bezorgmoment voor {fmtLong(day)} en bestel.</p>
+          <h2>Staat alles bij {name}?</h2>
+          {store === 'ah'
+            ? <p className="muted">De producten staan nu in je AH-mandje. Voeg daar toe wat je nog extra wilt, kies een bezorgmoment voor {fmtLong(day)} en bestel.</p>
+            : <p className="muted">De producten staan nu in je Picnic-mandje. Open de Picnic-app, voeg toe wat je nog extra wilt, kies een bezorgmoment voor {fmtLong(day)} en bestel.</p>}
+          {store === 'picnic' && <a className="btn block" href={PICNIC_APP}>Open de Picnic-app</a>}
           <button className="btn order block" onClick={() => setOrdered(true)}>Ik heb besteld</button>
-          <button className="btn ghost block" onClick={() => window.open(ahBasketLink(kept), '_blank', 'noopener')}>AH opnieuw openen</button>
-          <button className="btn ghost block" onClick={() => { setAhReady(false); setStep('guide') }}>Het lukte niet</button>
+          {store === 'ah' && <>
+            <button className="btn ghost block" onClick={() => window.open(ahBasketLink(kept), '_blank', 'noopener')}>AH opnieuw openen</button>
+            <button className="btn ghost block" onClick={() => { setAhReady(false); setStep('guide') }}>Het lukte niet</button>
+          </>}
         </Sheet>
       )}
       <Toast msg={toast} onDone={clearToast} />
@@ -159,15 +190,16 @@ function ProductRow({ l, day, locked, onChange }: { l: DeliveryLine; day: string
   )
 }
 
-/** Lines the planner found no AH product for: add these yourself in the AH app after Bestellen. */
-function MissingList({ items }: { items: string[] }) {
+/** Lines the planner found no product for at this store: add these yourself in the store's app. */
+function MissingList({ store, items }: { store: Store; items: string[] }) {
+  const name = STORE_NAME[store]
   return (
     <section className="card flush">
-      <div className="list-head"><h3>Zelf toevoegen bij AH</h3><span className="small muted">Hier vond de planner geen goed AH-product voor</span></div>
+      <div className="list-head"><h3>Zelf toevoegen bij {name}</h3><span className="small muted">Hier vond de planner geen goed {name}-product voor</span></div>
       {items.map((item) => (
         <div key={item} className="list-row">
           <span className="grow">{item}</span>
-          <a className="btn ghost small" href={ahSearch(item)} target="_blank" rel="noopener">Zoek bij AH</a>
+          {store === 'ah' && <a className="btn ghost small" href={ahSearch(item)} target="_blank" rel="noopener">Zoek bij AH</a>}
         </div>
       ))}
     </section>
@@ -178,7 +210,7 @@ function MissingList({ items }: { items: string[] }) {
 function AhFirstTime({ onDone }: { onDone: () => void }) {
   return (
     <div className="ah-guide">
-      <h2>Zo bestel je bij {STORE_NAME}</h2>
+      <h2>Zo bestel je bij {STORE_NAME.ah}</h2>
       <ol>
         <li><b>Een gratis AH-account.</b> Nog geen account? Op de inlogpagina van AH kun je er een maken.
           <a className="btn ghost small" href={AH_LOGIN} target="_blank" rel="noopener">Inloggen of account maken</a></li>

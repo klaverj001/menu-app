@@ -65,6 +65,8 @@ export type Delivery = {
   status: 'planned' | 'filled' | 'needs_order' | 'ordered' | 'fill_blocked' | 'skipped'
   item_count: number | null
   total_cents: number | null
+  /** Per store: what the planner's basket for this delivery holds (items, total in cents). */
+  totals: Partial<Record<'ah' | 'picnic', { items: number; total: number }>>
   shopping: ShoppingItem[]
 }
 

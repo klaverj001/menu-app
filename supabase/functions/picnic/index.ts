@@ -1,4 +1,5 @@
-// Picnic for the app: link a household's Picnic account, show its basket, search, add and remove.
+// Picnic for the app: link a household's Picnic account, show its basket, search, add and remove, and
+// "Bestellen": put a delivery's Picnic basket in the Picnic cart.
 // The Picnic session token lives in picnic_links (service role only) and never reaches the phone.
 // Passwords are only passed through to Picnic's login (as Picnic's own md5 secret), never stored.
 // Ordering is NOT possible here on purpose: people pick a slot and order in the Picnic app themselves.
@@ -105,6 +106,24 @@ Deno.serve(async (req) => {
       const term = String(body.term ?? '').trim().slice(0, 80)
       if (!term) return json({ items: [] })
       return json({ items: parseSearch(await call('GET', `/pages/search-page-results?search_term=${encodeURIComponent(term)}`)) })
+    }
+    if (action === 'send') {
+      // Bestellen: the delivery's Picnic basket (delivery_items) into the Picnic cart, on top of what is
+      // already there. Calm pace: Picnic blocks bursts. Ordering stays in the Picnic app.
+      const did = String(body.delivery_id ?? '')
+      const { data: d } = await admin.from('deliveries').select('id').eq('id', did).eq('household_id', hh).neq('status', 'ordered').maybeSingle()
+      if (!d) throw new Fail('not_allowed', 403)
+      const { data: items } = await admin.from('delivery_items').select('product_id, count').eq('delivery_id', did).eq('store', 'picnic').gt('count', 0)
+      const have = new Map(parseCart(await call('GET', '/cart')).lines.map((l) => [l.id, l.count]))
+      let sent = 0
+      for (const it of items ?? []) {
+        const n = Math.min(20, it.count - (have.get(it.product_id) ?? 0))
+        if (n <= 0) continue
+        await new Promise((r) => setTimeout(r, 1500))
+        await call('POST', '/cart/add_product', { product_id: it.product_id, count: n })
+        sent += n
+      }
+      return json({ sent })
     }
     const id = String(body.product_id ?? '')
     const count = Math.max(1, Math.min(20, Number(body.count) || 1))

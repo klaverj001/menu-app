@@ -1,12 +1,13 @@
-// Albert Heijn: our copy of AH's range (kept fresh by the catalog-sync function, used by the planner to pick
-// products and deals) and one basket per delivery, filled by the planner (delivery_items). Bestellen hands
-// that basket to AH with AH's public "add to basket" link, so it lands in whatever AH account the person is
-// logged in with. We never see an AH login; choosing a slot and ordering happen at AH.
+// One basket per delivery and store, filled by the planner (delivery_items) from our copy of the store's
+// range (products). Albert Heijn: Bestellen hands the basket to AH with AH's public "add to basket" link, so
+// it lands in whatever AH account the person is logged in with; we never see an AH login. Picnic: Bestellen
+// puts it in the linked Picnic account's cart through the picnic function (src/lib/picnic.ts).
+// Choosing a slot and ordering always happen in the store's own app.
 import { supabase } from './supabase'
 import { lineTotal, unitPrice, type Offer } from './deals'
 
-export const STORE = 'ah'
-export const STORE_NAME = 'Albert Heijn'
+export type Store = 'ah' | 'picnic'
+export const STORE_NAME: Record<Store, string> = { ah: 'Albert Heijn', picnic: 'Picnic' }
 
 export type StoreProduct = {
   store: string; id: string; name: string; brand: string | null; unit: string | null
@@ -17,16 +18,17 @@ export type StoreProduct = {
 /** One line of a delivery's basket. count 0 = taken off the list (it can be put back). */
 export type DeliveryLine = { product: StoreProduct; count: number; planned: number; for_item: string | null }
 
-export async function loadDeliveryItems(deliveryId: string): Promise<DeliveryLine[]> {
-  const { data, error } = await supabase.from('delivery_items').select('count, planned, for_item, product:products(*)').eq('delivery_id', deliveryId)
+export async function loadDeliveryItems(deliveryId: string, store: Store): Promise<DeliveryLine[]> {
+  const { data, error } = await supabase.from('delivery_items').select('count, planned, for_item, product:products(*)')
+    .eq('delivery_id', deliveryId).eq('store', store)
   if (error) throw error
   return (data as unknown as DeliveryLine[]).filter((l) => l.product)
     .sort((a, b) => (a.product.category ?? '').localeCompare(b.product.category ?? '', 'nl') || a.product.name.localeCompare(b.product.name, 'nl'))
 }
 
 /** How many of a product to order; 0 takes it off the list. */
-export async function setItemCount(deliveryId: string, productId: string, count: number) {
-  const { error } = await supabase.from('delivery_items').update({ count }).eq('delivery_id', deliveryId).eq('product_id', productId)
+export async function setItemCount(deliveryId: string, store: Store, productId: string, count: number) {
+  const { error } = await supabase.from('delivery_items').update({ count }).eq('delivery_id', deliveryId).eq('store', store).eq('product_id', productId)
   if (error) throw error
 }
 

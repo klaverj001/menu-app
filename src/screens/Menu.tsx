@@ -198,7 +198,8 @@ function MealCard({ d, slot, half, today, recipe, ordered, onOpen, onSwap }: Car
 function DeliveryCard({ d, store }: { d: Delivery; store: Household['store'] }) {
   const done = d.status === 'ordered'
   const days = d.covers_from && d.covers_to ? `${fmtShort(d.covers_from)} t/m ${fmtShort(d.covers_to)}` : null
-  const facts = [d.item_count ? `${d.item_count} producten` : null, d.total_cents ? euros(d.total_cents) : null].filter(Boolean).join(' · ')
+  const t = store ? d.totals?.[store] : undefined
+  const facts = t ? `${t.items} producten · ${euros(t.total)}` : null
   return (
     <a className={`card delivery-card ${done ? 'done' : ''}`} href={`#/shopping?d=${d.id}`}>
       <BagIcon active={!done} />
