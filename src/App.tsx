@@ -156,7 +156,7 @@ export default function App() {
       <main className="app">
         {(route === 'menu' || route === 'welcome') && <MenuScreen data={data} isOwner={me.role === 'owner'} />}
         {route === 'shopping' && <Shopping data={data} isOwner={me.role === 'owner'} onChange={reload} />}
-        {route === 'messages' && <MessagesScreen messages={inbox.messages} seenAt={inbox.seenAt} markSeen={inbox.markSeen} />}
+        {route === 'messages' && <MessagesScreen messages={inbox.messages} seenAt={inbox.seenAt} markSeen={inbox.markSeen} clear={inbox.clear} />}
         {route === 'household' && <HouseholdScreen data={data} me={me} onChange={reload} />}
       </main>
       <nav className="tabs" aria-label="Hoofdmenu" style={{ gridTemplateColumns: `repeat(${TABS.length}, 1fr)` }}>

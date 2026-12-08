@@ -12,9 +12,16 @@ export function useMessages(householdId: string | null) {
 
   const load = useCallback(() => {
     if (!householdId) return
-    supabase.from('messages').select('id, title, body, url, created_at').eq('household_id', householdId)
-      .order('created_at', { ascending: false }).limit(50)
-      .then(({ data }) => { if (data) setMessages(data as Message[]) })
+    // Leave out what this person cleared (messages_cleared: own rows only, so no user filter needed).
+    Promise.all([
+      supabase.from('messages').select('id, title, body, url, created_at').eq('household_id', householdId)
+        .order('created_at', { ascending: false }).limit(50),
+      supabase.from('messages_cleared').select('message_id'),
+    ]).then(([m, c]) => {
+      if (!m.data) return
+      const gone = new Set((c.data ?? []).map((x) => x.message_id as string))
+      setMessages((m.data as Message[]).filter((x) => !gone.has(x.id)))
+    })
   }, [householdId])
 
   useEffect(() => {
@@ -37,5 +44,14 @@ export function useMessages(householdId: string | null) {
     setSeen(now)
   }, [key])
 
-  return { messages, unread, seenAt, markSeen }
+  /** Clear notifications out of this person's list (the others in the household keep theirs). */
+  const clear = useCallback(async (ids: string[]) => {
+    if (!ids.length) return null
+    setMessages((ms) => ms.filter((m) => !ids.includes(m.id)))
+    const { error } = await supabase.from('messages_cleared').upsert(ids.map((message_id) => ({ message_id })), { ignoreDuplicates: true })
+    if (error) load()   // put them back: the clear didn't land
+    return error
+  }, [load])
+
+  return { messages, unread, seenAt, markSeen, clear }
 }
