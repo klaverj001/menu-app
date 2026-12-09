@@ -17,6 +17,7 @@ export type PersonAnswers = {
   diet?: string
   avoid?: string[]
   allergies?: string
+  meals?: Meal[]                    // what the planner arranges for this person; missing = breakfast, lunch and dinner
   breakfast_styles?: string[]
   lunch_styles?: string[]
   tastes?: Record<string, Taste>   // the photo picker: recipe slug -> like / dislike
@@ -78,6 +79,10 @@ export const GOALS: Option[] = [['Stay the same', 'Gewicht houden'], ['Lose weig
 export const COOK_MINUTES: Option[] = [['10', '10 min'], ['20', '20 min'], ['30', '30 min'], ['45', '45+ min']]
 export const APPLIANCES: Option[] = [['Oven', 'Oven'], ['Microwave', 'Magnetron'], ['Frying pan', 'Koekenpan'], ['Pot / hob', 'Kookplaat'], ['Air fryer', 'Airfryer'], ['Slow cooker', 'Slowcooker']]
 export const CUTTING: Option[] = [['As little as possible', 'Zo min mogelijk'], ['Some is fine', 'Een beetje is prima'], ['We like cooking', 'We koken graag']]
+/** Which meals the planner arranges (and buys groceries for), per person. Fruit = fruit for in between. */
+export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'fruit'
+export const MEALS: Option[] = [['breakfast', 'Ontbijt'], ['lunch', 'Lunch'], ['dinner', 'Avondeten'], ['fruit', 'Fruit tussendoor']]
+export const DEFAULT_MEALS: Meal[] = ['breakfast', 'lunch', 'dinner']
 export const BREAKFAST: Option[] = [['Quark or yoghurt', 'Kwark of yoghurt'], ['Muesli or granola', 'Muesli of granola'], ['Oats / porridge', 'Havermout'], ['Bread', 'Brood'],
   ['Eggs', 'Eieren'], ['Fruit', 'Fruit'], ['Smoothie', 'Smoothie'], ['Skip breakfast', 'Geen ontbijt']]
 export const LUNCH: Option[] = [['At work: grab & go', 'Iets meenemen naar werk'], ['Ready salads', 'Kant-en-klare salade'], ['Sandwiches or rolls', 'Broodjes'], ['Soup', 'Soep'],

@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { friendly } from '../lib/errors'
 import {
-  ACTIVITY, APPLIANCES, AVOID, BREAKFAST, COOK_MINUTES, CUTTING, DAYS, DIET, DINNER, GOALS, LUNCH, SHOPS, WINDOWS,
-  label, labels, type Answers, type Option, type Person, type PersonAnswers, type Progress, type Shop, type Taste,
+  ACTIVITY, APPLIANCES, AVOID, BREAKFAST, COOK_MINUTES, CUTTING, DAYS, DIET, DINNER, GOALS, LUNCH, MEALS, DEFAULT_MEALS, SHOPS, WINDOWS,
+  label, labels, type Answers, type Meal, type Option, type Person, type PersonAnswers, type Progress, type Shop, type Taste,
 } from '../lib/profile'
 import { shareInvite, initials } from '../screens/Household'
 import { BackIcon, CheckIcon, HeartIcon, PlusIcon, XIcon } from './Icons'
@@ -69,6 +69,7 @@ export default function ProfileWizard({ householdId, userId, myName, isOwner, st
   const setHouse = (patch: Partial<Answers>) => setH({ ...h, ...patch })
   const setMe = (patch: Partial<PersonAnswers>) => setMine({ ...mine, ...patch })
   const setPerson = (i: number, patch: Partial<Person>) => setHouse({ people: h.people.map((p, j) => (j === i ? { ...p, ...patch } : p)) })
+  const myMeals = mine.meals ?? DEFAULT_MEALS
   const toggleIn = (list: string[] | undefined, v: string) => (list ?? []).includes(v) ? (list ?? []).filter((x) => x !== v) : [...(list ?? []), v]
   const num = (v: string) => (v === '' ? undefined : Number(v))
   const pickShop = (v: string) => chooseStore(v === 'self' ? null : v as Store)
@@ -226,9 +227,11 @@ export default function ProfileWizard({ householdId, userId, myName, isOwner, st
       {step === 'meals' && (
         <section className="wz">
           <h1>Maaltijden</h1>
-          <p className="lead">Tik alles aan wat past.</p>
-          <div className="group"><h3>Jouw ontbijt</h3><Chips options={BREAKFAST} value={mine.breakfast_styles ?? []} onPick={(v) => setMe({ breakfast_styles: toggleIn(mine.breakfast_styles, v) })} multi /></div>
-          <div className="group"><h3>Jouw lunch</h3><Chips options={LUNCH} value={mine.lunch_styles ?? []} onPick={(v) => setMe({ lunch_styles: toggleIn(mine.lunch_styles, v) })} multi /></div>
+          <p className="lead">Wat moet de planner voor jou regelen? Alleen daarvoor komen er gerechten in het menu en boodschappen in het mandje.</p>
+          <div className="group"><h3>Voor jou</h3>
+            <Chips options={MEALS} value={myMeals} onPick={(v) => setMe({ meals: toggleIn(myMeals, v) as Meal[] })} multi /></div>
+          {myMeals.includes('breakfast') && <div className="group"><h3>Jouw ontbijt</h3><Chips options={BREAKFAST} value={mine.breakfast_styles ?? []} onPick={(v) => setMe({ breakfast_styles: toggleIn(mine.breakfast_styles, v) })} multi /></div>}
+          {myMeals.includes('lunch') && <div className="group"><h3>Jouw lunch</h3><Chips options={LUNCH} value={mine.lunch_styles ?? []} onPick={(v) => setMe({ lunch_styles: toggleIn(mine.lunch_styles, v) })} multi /></div>}
           {isOwner && <div className="group"><h3>Avondeten (voor iedereen)</h3><Chips options={DINNER} value={h.dinner_styles ?? []} onPick={(v) => setHouse({ dinner_styles: toggleIn(h.dinner_styles, v) })} multi /></div>}
         </section>
       )}
@@ -299,7 +302,8 @@ export default function ProfileWizard({ householdId, userId, myName, isOwner, st
             {isOwner && <Line k="Wie" v={[myName, ...others.map((p) => p.name), ...h.people.map((p) => p.name + (p.email ? ' ✉' : ''))].join(', ')} onEdit={() => go('who')} />}
             <Line k="Jij" v={[mine.goal && label(GOALS, mine.goal), ...labels(DIET, mine.diet_tags)].filter(Boolean).join(', ')} onEdit={() => go('me')} />
             {isOwner && <Line k="Koken" v={[h.cook_minutes && `${h.cook_minutes} min`, ...labels(APPLIANCES, h.appliances)].filter(Boolean).join(', ')} onEdit={() => go('cook')} />}
-            <Line k="Maaltijden" v={[...labels(BREAKFAST, mine.breakfast_styles), ...labels(LUNCH, mine.lunch_styles), ...(isOwner ? labels(DINNER, h.dinner_styles) : [])].join(', ')} onEdit={() => go('meals')} />
+            <Line k="Maaltijden" v={[labels(MEALS, myMeals).join(' + ') || 'Niets', ...(myMeals.includes('breakfast') ? labels(BREAKFAST, mine.breakfast_styles) : []),
+              ...(myMeals.includes('lunch') ? labels(LUNCH, mine.lunch_styles) : []), ...(isOwner ? labels(DINNER, h.dinner_styles) : [])].join(', ')} onEdit={() => go('meals')} />
             <Line k="Smaak" v={`${likes} lekker, ${dislikes} liever niet`} onEdit={() => go('taste')} />
             <Line k="Eet niet" v={[...labels(AVOID, mine.avoid), mine.allergies].filter(Boolean).join(', ')} onEdit={() => go('avoid')} />
             {isOwner && <Line k="Boodschappen" v={[h.store ? label(SHOPS, h.store) : '', labels(DAYS, h.delivery_days).join(' + '),
