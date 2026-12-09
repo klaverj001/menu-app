@@ -9,6 +9,8 @@ export function useMessages(householdId: string | null) {
   const key = `messages-seen-${householdId}`
   const [messages, setMessages] = useState<Message[]>([])
   const [seen, setSeen] = useState(() => localStorage.getItem(key) ?? '')
+  // The household is only known after sign-in: read what this phone saw once the key is the real one.
+  useEffect(() => { setSeen(localStorage.getItem(key) ?? '') }, [key])
 
   const load = useCallback(() => {
     if (!householdId) return
