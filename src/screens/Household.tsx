@@ -24,12 +24,83 @@ export default function HouseholdScreen({ data, me, onChange }: { data: Househol
       <Notifications householdId={data.household.id} />
       <Groceries data={data} isOwner={me.role === 'owner'} onChange={onChange} toast={setToast} />
       <Admin toast={setToast} />
-      <section className="card flush">
-        <button className="btn danger-text block" onClick={() => supabase.auth.signOut()}>Uitloggen</button>
-      </section>
+      <Account toast={setToast} />
       <p className="small muted" style={{ textAlign: 'center' }}>Versie {__BUILD__}</p>
       <Toast msg={toast} onDone={clearToast} />
     </>
+  )
+}
+
+/** Your own login: the e-mail address you sign in with (change it yourself), and signing out.
+ *  Supabase sends a confirmation link to the new address (with "secure email change" also one to the old address);
+ *  the address only changes once that is clicked, and the link opens the app again. */
+function Account({ toast }: { toast: (t: ToastMsg) => void }) {
+  const [email, setEmail] = useState<string | null>(null)
+  const [pending, setPending] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [next, setNext] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const show = () => supabase.auth.getUser().then(({ data }) => {
+      setEmail(data.user?.email ?? null); setPending(data.user?.new_email ?? null)
+    })
+    show()
+    const { data } = supabase.auth.onAuthStateChange((e) => { if (e === 'USER_UPDATED' || e === 'SIGNED_IN') show() })
+    return () => data.subscription.unsubscribe()
+  }, [])
+
+  async function change(e: React.FormEvent) {
+    e.preventDefault()
+    const addr = next.trim().toLowerCase()
+    if (!addr || addr === email) return
+    setBusy(true); setError(null)
+    const { error } = await supabase.auth.updateUser({ email: addr }, { emailRedirectTo: `${location.origin}${import.meta.env.BASE_URL}` })
+    setBusy(false)
+    if (error) {
+      setError(friendly(error, {
+        already: 'Dit e-mailadres hoort al bij een ander account.',
+        exists: 'Dit e-mailadres hoort al bij een ander account.',
+        invalid: 'Dit e-mailadres klopt niet helemaal.',
+        rate: 'Er zijn net te veel mails verstuurd. Probeer het over een uur nog eens.',
+      }))
+      return
+    }
+    setPending(addr); setEditing(false); setNext('')
+    toast({ text: 'Kijk in je mail om het te bevestigen' })
+  }
+
+  return (
+    <section className="card stack">
+      <h2>Je account</h2>
+      <div className="row" style={{ justifyContent: 'space-between', gap: 12 }}>
+        <span className="grow" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+          <span className="small muted">Je logt in met</span><br />{email ?? '…'}
+        </span>
+        <button className="btn ghost small" onClick={() => { setEditing(true); setError(null) }}>Wijzigen</button>
+      </div>
+      {pending && pending !== email && (
+        <p className="small muted" style={{ margin: 0 }}>Wacht op bevestiging: <b>{pending}</b>. Klik op de link in de mail die naar dat adres is gestuurd.
+          Kreeg je ook een mail op je oude adres? Klik die link dan ook.</p>
+      )}
+      <button className="btn danger-text block" onClick={() => supabase.auth.signOut()}>Uitloggen</button>
+      {editing && (
+        <Sheet label="E-mailadres wijzigen" onClose={() => setEditing(false)}>
+          <form className="body top stack" style={{ gap: 12 }} onSubmit={change}>
+            <h2>Ander e-mailadres</h2>
+            <p className="muted">Je krijgt een mail op het nieuwe adres. Pas als je op de link daarin klikt, log je voortaan met dat adres in. Je wachtwoord blijft hetzelfde.</p>
+            <Field label="Nieuw e-mailadres">
+              <input type="email" required autoComplete="email" inputMode="email" enterKeyHint="send" value={next}
+                onChange={(e) => setNext(e.target.value)} autoFocus />
+            </Field>
+            {error && <p className="error" role="alert">{error}</p>}
+            <button className="btn block" type="submit" disabled={busy || !next.trim()}>{busy ? 'Even geduld…' : 'Stuur bevestigingsmail'}</button>
+            <button className="btn ghost block" type="button" onClick={() => setEditing(false)}>Toch niet</button>
+          </form>
+        </Sheet>
+      )}
+    </section>
   )
 }
 
