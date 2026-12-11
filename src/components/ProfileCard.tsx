@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import { friendly } from '../lib/errors'
 import { summary, type Answers, type PlannerQuestion, type Progress } from '../lib/profile'
@@ -21,6 +21,21 @@ export default function ProfileCard({ householdId, userId, isOwner }: { househol
     supabase.rpc('profile_progress', { p_household: householdId }).then(({ data }) => setProgress(data as Progress | null))
   }, [householdId])
 
+  // A "vragen voor jullie" notification opens #/household?ask=1: scroll to the questions once they are on screen.
+  // (Also when the app was already open on this screen: the hash changes then.)
+  const askRef = useRef<HTMLFormElement>(null)
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const on = () => setHash(location.hash)
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  const hasOpen = !!row?.questions?.some((q) => !q.a)
+  useEffect(() => {
+    if (!hasOpen || !/[?&]ask=1/.test(hash)) return
+    requestAnimationFrame(() => askRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    history.replaceState(null, '', hash.replace(/[?&]ask=1/, ''))   // once: a reload or later visit stays at the top
+  }, [hasOpen, hash])
   if (!row || !progress) return null
   const a = row.answers ?? ({ people: [] } as Answers)
   const myDone = progress.people.some((p) => p.user_id === userId && p.done)
@@ -102,7 +117,7 @@ export default function ProfileCard({ householdId, userId, isOwner }: { househol
         )}
         {waiting && <p className="small muted">Ontvangen. De planner leest je laatste wijzigingen en past het menu aan, meestal binnen 15 minuten. Je krijgt een melding als het klaar is.</p>}
         {open.length > 0 && (
-          <form className="ask" onSubmit={sendAnswers}>
+          <form className="ask" ref={askRef} onSubmit={sendAnswers} style={{ scrollMarginTop: 16 }}>
             <h3>De planner vraagt</h3>
             {open.map((q) => (
               <label key={q.i} className="field"><span className="lbl">{q.q}</span>
