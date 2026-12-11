@@ -1,11 +1,13 @@
 // "Zelf naar de winkel": the delivery's shopping list to tick off in the store. Tap a product and it turns green,
 // as if it went into your cart; every phone of the household sees the ticks (deliveries is live). "Klaar" folds the
 // list into a done card. "Kopieer lijst" puts what is still open on the clipboard or in the share sheet.
+// The list is in walking order (lib/aisles): groente en fruit first, diepvries last.
 import { useEffect, useState } from 'react'
 import type { Delivery } from '../lib/types'
 import { fmtLong, fmtShort } from '../lib/dates'
 import { friendly } from '../lib/errors'
 import { listText, markOrdered, setChecked } from '../lib/shop'
+import { byAisle, useCategories } from '../lib/aisles'
 import { CheckIcon } from './Icons'
 import { Toast, type ToastMsg } from './ui'
 
@@ -14,8 +16,9 @@ export default function StoreList({ delivery }: { delivery: Delivery }) {
   // Ticks show at once; the database (and the other phones) follow. A server update clears the local ones.
   const [mine, setMine] = useState<Record<string, boolean>>({})
   useEffect(() => setMine({}), [delivery.shopping])
-  const items = delivery.shopping.map((i) => ({ ...i, checked: mine[i.item] ?? !!i.checked }))
-    .sort((a, b) => a.item.localeCompare(b.item, 'nl'))
+  const cats = useCategories(delivery.id)
+  const groups = byAisle(delivery.shopping.map((i) => ({ ...i, checked: mine[i.item] ?? !!i.checked })), cats)
+  const items = groups.flatMap((g) => g.items)
   const done = items.filter((i) => i.checked).length
   const finished = delivery.status === 'ordered'
 
@@ -72,12 +75,17 @@ export default function StoreList({ delivery }: { delivery: Delivery }) {
         </div>
         <div className="progress-row" aria-hidden><div className="bar"><div style={{ width: `${items.length ? (done / items.length) * 100 : 0}%` }} /></div></div>
         <div className="shop-list tick-list">
-          {items.map((it) => (
-            <label key={it.item} className={`shop-item${it.checked ? ' done' : ''}`}>
-              <input type="checkbox" checked={it.checked} onChange={(e) => tick(it.item, e.target.checked)} />
-              <span className="name">{it.item}</span>
-              <span className="count">{it.count > 1 ? `${it.count}×` : ''}</span>
-            </label>
+          {groups.map((g) => (
+            <div key={g.aisle} className="aisle">
+              <h4 className="aisle-name">{g.aisle}</h4>
+              {g.items.map((it) => (
+                <label key={it.item} className={`shop-item${it.checked ? ' done' : ''}`}>
+                  <input type="checkbox" checked={it.checked} onChange={(e) => tick(it.item, e.target.checked)} />
+                  <span className="name">{it.item}</span>
+                  <span className="count">{it.count > 1 ? `${it.count}×` : ''}</span>
+                </label>
+              ))}
+            </div>
           ))}
         </div>
       </section>
