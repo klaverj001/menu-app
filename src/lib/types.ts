@@ -6,6 +6,8 @@ export type Household = {
   picnic_linked: boolean
   /** Where the household shops; null = just the shopping list. */
   store: 'ah' | 'picnic' | null
+  /** The household's own walking route through its store (section names, lib/aisles); null = the default. */
+  aisle_order: string[] | null
 }
 
 export type Member = {

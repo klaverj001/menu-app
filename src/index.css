@@ -475,3 +475,8 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 
 /* walking-order groups in the self-shopping list (StoreList, lib/aisles) */
 .aisle-name { margin: 0; padding: 14px 16px 4px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.route-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; counter-reset: r; }
+.route-list li { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 14px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow-card); counter-increment: r; }
+.route-list li::before { content: counter(r); width: 22px; color: var(--muted); font-weight: 700; font-size: 14px; }
+.icon-btn.flat { box-shadow: none; background: transparent; font-size: 20px; }
+.icon-btn.flat:disabled { opacity: 0.25; cursor: default; }

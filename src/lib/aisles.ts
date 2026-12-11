@@ -78,12 +78,18 @@ export function useCategories(deliveryId: string) {
   return cats
 }
 
+/** The route to walk: the household's own order (sections it knows), then any section it hasn't placed yet. */
+export function routeOrder(saved: string[] | null | undefined): Aisle[] {
+  const own = (saved ?? []).filter((a): a is Aisle => (AISLES as readonly string[]).includes(a))
+  return [...new Set([...own, ...AISLES])]
+}
+
 /** Items grouped in walking order; within a group alphabetical. */
-export function byAisle<T extends { item: string }>(items: T[], cats: Map<string, string>) {
+export function byAisle<T extends { item: string }>(items: T[], cats: Map<string, string>, order: Aisle[] = [...AISLES]) {
   const groups = new Map<Aisle, T[]>()
   for (const it of items) {
     const a = aisleOf(it.item, cats.get(it.item.toLowerCase()))
     groups.set(a, [...(groups.get(a) ?? []), it])
   }
-  return AISLES.filter((a) => groups.has(a)).map((a) => ({ aisle: a, items: groups.get(a)!.sort((x, y) => x.item.localeCompare(y.item, 'nl')) }))
+  return order.filter((a) => groups.has(a)).map((a) => ({ aisle: a, items: groups.get(a)!.sort((x, y) => x.item.localeCompare(y.item, 'nl')) }))
 }
