@@ -98,15 +98,23 @@ function runClaude(todo: unknown): Promise<void> {
   })
 }
 
-async function tick() {
+async function tick(anyHour = false) {
   const hour = new Date().getHours()
-  if (hour < HOURS[0] || hour >= HOURS[1]) return
+  if (!anyHour && (hour < HOURS[0] || hour >= HOURS[1])) return
   const todo = engine('todo')
   if (todo?.reminded) log(`order reminders sent: ${todo.reminded}`)
   if (!todo || todo.nothing_to_do) return
   const what = ['notes', 'missed', 'to_fill', 'to_review', 'first_menu'].filter((k) => todo[k]?.length).map((k) => `${k} ${todo[k].length}`).join(', ')
   log(`work: ${what}`)
   try { await runClaude(todo) } finally { engine('done') }
+}
+
+// `node watch.ts --once`: one check right now, also outside the hours, then stop. It leaves the running watcher
+// alone (no pid, no heartbeat); the run lock in `cli.ts todo` keeps the two from working at the same time.
+if (process.argv.includes('--once')) {
+  log('one check by hand (--once)')
+  await tick(true)
+  process.exit(0)
 }
 
 // One watcher at a time: the newest one writes its pid here, and an older copy that sees another pid quits.
