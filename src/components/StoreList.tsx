@@ -3,7 +3,7 @@
 // list into a done card. "Kopieer lijst" puts what is still open on the clipboard or in the share sheet.
 // The list is in walking order (lib/aisles): groente en fruit first, diepvries last, unless the household set its
 // own route through its store ("Route aanpassen"; households.aisle_order, shared by everyone in the household).
-// "Niet in de winkel?": the line shows the planner's alternative (`alt`) and that is what you tick off; when there is
+// "Niet verkrijgbaar?": the line shows the planner's alternative (`alt`) and that is what you tick off; when there is
 // none, or the store doesn't have that either, the planner is asked for something else (a 'missing' note).
 import { useEffect, useRef, useState } from 'react'
 import type { Delivery, ShoppingItem } from '../lib/types'
@@ -141,7 +141,7 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange,
                     <span className="count">{it.count > 1 ? `${it.count}×` : ''}</span>
                   </label>
                   {!it.checked && (
-                    <button className="icon-btn flat no-stock" aria-label={`${it.item} is er niet`} onClick={() => setNoStock(it)}>⋯</button>
+                    <button className="icon-btn flat no-stock" aria-label={`${it.item} niet verkrijgbaar`} onClick={() => setNoStock(it)}>⋯</button>
                   )}
                 </div>
               ))}
@@ -153,17 +153,17 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange,
         <button className="btn order block" onClick={() => finish(true)}>Klaar met boodschappen</button>
       </div>
       {noStock && (
-        <Sheet label="Niet in de winkel" onClose={() => setNoStock(null)}>
+        <Sheet label="Niet verkrijgbaar" onClose={() => setNoStock(null)}>
           <div className="body top stack" style={{ gap: 12 }}>
             {!noStock.missing ? (
               <>
-                <h2>{noStock.item} is er niet?</h2>
+                <h2>{noStock.item} niet verkrijgbaar?</h2>
                 {noStock.alt ? (
                   <>
                     <p className="muted">Neem dan dit, dat past ook in het recept:</p>
                     <p className="alt-big">{noStock.alt}</p>
                     <button className="btn block" onClick={() => takeAlt(noStock)}>Dat neem ik</button>
-                    <button className="btn ghost block" onClick={() => ask(noStock)}>Dat hebben ze ook niet</button>
+                    <button className="btn ghost block" onClick={() => ask(noStock)}>Dat is ook niet verkrijgbaar</button>
                   </>
                 ) : (
                   <>
@@ -176,7 +176,7 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange,
               <>
                 <h2>{noStock.item}</h2>
                 {noStock.alt && !asked.includes(noStock.item) && <p className="muted">In plaats daarvan: <b>{noStock.alt}</b></p>}
-                {noStock.alt && !asked.includes(noStock.item) && <button className="btn ghost block" onClick={() => ask(noStock)}>Dat hebben ze ook niet</button>}
+                {noStock.alt && !asked.includes(noStock.item) && <button className="btn ghost block" onClick={() => ask(noStock)}>Dat is ook niet verkrijgbaar</button>}
                 <button className="btn ghost block" onClick={() => haveIt(noStock)}>Toch gevonden</button>
               </>
             )}
