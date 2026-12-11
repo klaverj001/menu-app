@@ -3,7 +3,7 @@ import type { HouseholdData } from '../lib/data'
 import type { Member } from '../lib/types'
 import { supabase } from '../lib/supabase'
 import { friendly } from '../lib/errors'
-import { disablePush, enablePush, pushState, type PushState } from '../lib/push'
+import { disablePush, enablePush, pushState, type PushState, quietNight, setQuietNight } from '../lib/push'
 import ProfileCard from '../components/ProfileCard'
 import { useStoreChoice } from '../components/useStoreChoice'
 import Admin from '../components/Admin'
@@ -144,12 +144,20 @@ function Groceries({ data, isOwner, onChange, toast }: { data: HouseholdData; is
 function Notifications({ householdId }: { householdId: string }) {
   const [state, setState] = useState<PushState | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [quiet, setQuiet] = useState<boolean | null>(null)
   useEffect(() => { pushState().then(setState) }, [])
+  useEffect(() => { if (state === 'on') quietNight().then(setQuiet).catch(() => {}); else setQuiet(null) }, [state])
 
   async function toggle() {
     setError(null)
     try { setState(state === 'on' ? await disablePush() : await enablePush(householdId)) }
     catch (e) { setError(friendly(e)) }
+  }
+  async function toggleQuiet() {
+    setError(null)
+    const next = !quiet
+    setQuiet(next)
+    try { await setQuietNight(next) } catch (e) { setQuiet(!next); setError(friendly(e)) }
   }
 
   return (
@@ -159,6 +167,12 @@ function Notifications({ householdId }: { householdId: string }) {
         <label className="list-row" style={{ cursor: 'pointer' }}>
           <span className="grow">Meldingen op deze telefoon</span>
           <input type="checkbox" className="switch" role="switch" checked={state === 'on'} onChange={toggle} />
+        </label>
+      )}
+      {state === 'on' && quiet !== null && (
+        <label className="list-row" style={{ cursor: 'pointer' }}>
+          <span className="grow">Stil 's nachts<br /><span className="small muted">Tussen 23:00 en 07:00 niets; wat dan binnenkomt krijg je om 07:00.</span></span>
+          <input type="checkbox" className="switch" role="switch" checked={quiet} onChange={toggleQuiet} />
         </label>
       )}
       <p className="small muted" style={{ padding: '4px 16px 16px' }}>

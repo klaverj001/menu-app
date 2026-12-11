@@ -19,7 +19,6 @@ const CLAUDE = 'C:/Users/Jimmy/.local/bin/claude.exe'
 const PLANNER = 'C:/Users/Jimmy/Documents/meal-planner'
 const EVERY_MS = 30_000
 const RUN_LIMIT_MS = 50 * 60_000   // a Claude run longer than this is stopped (the run lock lasts 60 minutes)
-const HOURS = [7, 23]              // only between 07:00 and 23:00 local time
 const TOOLS = [
   'Bash(node C:/Users/Jimmy/Documents/menu-app/engine/cli.ts *)',
   `Bash(${PLANNER}/.venv/Scripts/python.exe ${PLANNER}/food_images.py *)`,
@@ -98,9 +97,9 @@ function runClaude(todo: unknown): Promise<void> {
   })
 }
 
-async function tick(anyHour = false) {
-  const hour = new Date().getHours()
-  if (!anyHour && (hour < HOURS[0] || hour >= HOURS[1])) return
+// Day and night: someone who fills in their profile at midnight sees it handled. Phones set to "Stil 's nachts" get
+// the notifications at 07:00 (cli.ts push / flushHeld).
+async function tick() {
   const todo = engine('todo')
   if (todo?.reminded) log(`order reminders sent: ${todo.reminded}`)
   if (!todo || todo.nothing_to_do) return
@@ -109,11 +108,11 @@ async function tick(anyHour = false) {
   try { await runClaude(todo) } finally { engine('done') }
 }
 
-// `node watch.ts --once`: one check right now, also outside the hours, then stop. It leaves the running watcher
+// `node watch.ts --once`: one check right now, then stop. It leaves the running watcher
 // alone (no pid, no heartbeat); the run lock in `cli.ts todo` keeps the two from working at the same time.
 if (process.argv.includes('--once')) {
   log('one check by hand (--once)')
-  await tick(true)
+  await tick()
   process.exit(0)
 }
 

@@ -57,3 +57,18 @@ export async function disablePush(): Promise<PushState> {
   }
   return 'off'
 }
+
+/** "Stil 's nachts" for this phone: no notifications 23:00-07:00, they come at 07:00. Null when push is off here. */
+export async function quietNight(): Promise<boolean | null> {
+  const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription()
+  if (!sub) return null
+  const { data } = await supabase.from('push_subscriptions').select('quiet_night').eq('endpoint', sub.endpoint).maybeSingle()
+  return data ? data.quiet_night as boolean : null
+}
+
+export async function setQuietNight(on: boolean) {
+  const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription()
+  if (!sub) return
+  const { error } = await supabase.from('push_subscriptions').update({ quiet_night: on }).eq('endpoint', sub.endpoint)
+  if (error) throw error
+}

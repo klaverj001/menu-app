@@ -120,18 +120,47 @@ async function push(hh: string, title: string, body: string, o: { tag?: string; 
   await must(db.from('messages').insert({ household_id: hh, title, body, url: o.url ?? '#/' }).select('id'))
   await must(db.from('messages').delete().eq('household_id', hh).lt('created_at', new Date(Date.now() - 30 * 864e5).toISOString()).select('id'))
   const subs = await must(db.from('push_subscriptions').select('*').eq('household_id', hh))
-  let sent = 0, removed = 0
+  let sent = 0, removed = 0, held = 0
   for (const s of subs) {
-    try {
-      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 24, urgency: o.urgent ? 'high' : 'normal' })
-      sent++
-    } catch (e) {
-      const code = (e as { statusCode?: number }).statusCode
-      if (code === 404 || code === 410) { await db.from('push_subscriptions').delete().eq('id', s.id); removed++ }
-      else console.error(`push failed (${code}): ${(e as Error).message}`)
+    // Quiet at night (the phone's own setting): held, and sent at 07:00 by flushHeld.
+    if (s.quiet_night && night()) {
+      await must(db.from('push_subscriptions').update({ held: s.held + 1, held_payload: payload }).eq('id', s.id).select('id'))
+      held++
+      continue
     }
+    if (await sendTo(s, payload, !!o.urgent)) sent++; else removed++
   }
-  return { phones: subs.length, sent, removed }
+  return { phones: subs.length, sent, held, removed }
+}
+
+/** 23:00-07:00 on this PC (Dutch time): phones with "Stil 's nachts" get nothing then. */
+const night = () => { const h = new Date().getHours(); return h >= 23 || h < 7 }
+
+/** Sends one notification; false when the phone is gone (its subscription is then removed). */
+async function sendTo(s: { id: string; endpoint: string; p256dh: string; auth: string }, payload: string, urgent = false) {
+  try {
+    await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 24, urgency: urgent ? 'high' : 'normal' })
+  } catch (e) {
+    const code = (e as { statusCode?: number }).statusCode
+    if (code === 404 || code === 410) { await db.from('push_subscriptions').delete().eq('id', s.id); return false }
+    console.error(`push failed (${code}): ${(e as Error).message}`)
+  }
+  return true
+}
+
+/** From 07:00: what was held at night goes out, one notification per phone (the last one, or "N nieuwe meldingen"). */
+async function flushHeld() {
+  if (night()) return 0
+  const subs = await must(db.from('push_subscriptions').select('*').gt('held', 0))
+  if (!subs.length) return 0
+  webpush.setVapidDetails(env.VAPID_SUBJECT ?? 'mailto:menu-app@example.invalid', env.VAPID_PUBLIC_KEY!, env.VAPID_PRIVATE_KEY!)
+  for (const s of subs) {
+    const payload = s.held === 1 && s.held_payload ? s.held_payload
+      : JSON.stringify({ title: `${s.held} nieuwe meldingen`, body: 'Van vannacht. Tik om ze te lezen.', tag: 'night', url: '#/messages' })
+    await must(db.from('push_subscriptions').update({ held: 0, held_payload: null }).eq('id', s.id).select('id'))
+    await sendTo(s, payload)
+  }
+  return subs.length
 }
 
 /** Order reminders without AI, from 10:00 local time: once per delivery that comes within 3 days, is not ordered,
@@ -491,6 +520,7 @@ async function main() {
           .map((p) => ({ id: p.household_id, name: name(p.household_id) })),
       }
       const reminded = await remindDue()
+      await flushHeld()
       const nothing = Object.values(todo).every((l) => !l.length)
       // The app check runs every 10 minutes: an earlier run that is still working owns the work.
       const lock = join(here, '.app-check.lock')
