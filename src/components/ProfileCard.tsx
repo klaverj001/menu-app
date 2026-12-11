@@ -100,7 +100,7 @@ export default function ProfileCard({ householdId, userId, isOwner }: { househol
         {isOwner && !row.reviewed_at && progress.household_done && !progress.ready && (
           <button className="btn secondary" onClick={startNow}>Niet wachten, maak het menu nu</button>
         )}
-        {waiting && <p className="small muted">De planner leest je laatste wijzigingen, meestal binnen een paar minuten.</p>}
+        {waiting && <p className="small muted">Ontvangen. De planner leest je laatste wijzigingen en past het menu aan, meestal binnen 15 minuten. Je krijgt een melding als het klaar is.</p>}
         {open.length > 0 && (
           <form className="ask" onSubmit={sendAnswers}>
             <h3>De planner vraagt</h3>
@@ -112,7 +112,7 @@ export default function ProfileCard({ householdId, userId, isOwner }: { househol
             <button type="submit" className="btn" disabled={sending || !Object.values(answers).some((v) => v.trim())}>{sending ? 'Versturen…' : 'Antwoorden versturen'}</button>
           </form>
         )}
-        {saved && <p className="ok">Dank je! De planner leest het meestal binnen een paar minuten.</p>}
+        {saved && <p className="ok">Dank je, je antwoorden zijn binnen! De planner past het menu erop aan, meestal binnen 15 minuten. Je krijgt een melding als het klaar is.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {row.profile_md && (
           <details>

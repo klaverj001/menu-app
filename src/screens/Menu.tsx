@@ -107,6 +107,12 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
       </header>
       <StatusBanner data={data} />
       <NewMenuBanner notes={data.notes} />
+      {data.profilePending && plan && !working && (
+        <div className="banner" role="status">
+          <span className="headline">Je antwoorden zijn binnen</span>
+          <p>De planner past je menu erop aan, meestal binnen 15 minuten. Je krijgt een melding als het klaar is.</p>
+        </div>
+      )}
       {plan && weeks.length > 0 && !working && <NewMenu plan={plan} notes={data.notes} toast={setToast} />}
       <InstallHint />
 

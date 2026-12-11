@@ -31,6 +31,7 @@ export type Progress = {
   household_done: boolean
   start_now: boolean
   ready: boolean
+  changed_at?: string | null   // last saved change to the profile or anyone's finished part
   people: { name: string; user_id: string | null; role: 'owner' | 'member'; done: boolean; invited: boolean }[]
 }
 

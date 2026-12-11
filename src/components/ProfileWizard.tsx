@@ -360,7 +360,7 @@ function Done({ invited, waiting, onClose }: { invited: Invited[]; waiting: stri
           <h1>Opgeslagen! 🍀</h1>
           <p className="muted">{waiting.length
             ? `We wachten nog op ${waiting.join(' en ')}. Zodra iedereen klaar is, maakt de planner jullie menu.`
-            : 'De planner leest het meestal binnen een paar minuten. Onder Huishouden zie je wat hij ervan begreep.'}</p>
+            : 'Ontvangen! De planner leest het en past het menu aan, meestal binnen 15 minuten. Je krijgt een melding als het klaar is; onder Huishouden zie je dan wat hij ervan begreep.'}</p>
           {invited.length > 0 && (
             <div className="card" style={{ textAlign: 'left', width: '100%' }}>
               <h3>Stuur ze de link, dan kunnen ze inloggen en hun eigen deel invullen:</h3>

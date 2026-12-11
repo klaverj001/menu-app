@@ -12,6 +12,8 @@ export type HouseholdData = {
   recipes: Map<string, Recipe>
   deliveries: Delivery[]
   notes: Note[]
+  /** A profile change (or answers to the planner's questions) the planner hasn't read yet: when it was saved. */
+  profilePending: string | null
 }
 
 /** Everything the app shows for one household, kept fresh with realtime updates. */
@@ -22,13 +24,15 @@ export function useHouseholdData(householdId: string | null) {
   const load = useCallback(async () => {
     if (!householdId) return
     const since = addDays(todayISO(), -7)
-    const [h, m, s, p, d, n] = await Promise.all([
+    const [h, m, s, p, d, n, pr, pg] = await Promise.all([
       supabase.from('households').select('*').eq('id', householdId).single(),
       supabase.from('household_members').select('*').eq('household_id', householdId),
       supabase.from('household_status').select('*').eq('household_id', householdId).maybeSingle(),
       supabase.from('plans').select('*').eq('household_id', householdId).neq('status', 'archived').gte('ends_on', since).order('starts_on'),
       supabase.from('deliveries').select('*').eq('household_id', householdId).gte('delivers_on', since).order('delivers_on'),
       supabase.from('notes').select('*').eq('household_id', householdId).order('created_at', { ascending: false }).limit(50),
+      supabase.from('profiles').select('reviewed_at').eq('household_id', householdId).maybeSingle(),
+      supabase.rpc('profile_progress', { p_household: householdId }),
     ])
     const firstError = [h, m, s, p, d, n].find((r) => r.error)?.error
     if (firstError) { setError(firstError.message); return }
@@ -47,6 +51,10 @@ export function useHouseholdData(householdId: string | null) {
       // The household's own recipe wins over the shared library version.
       for (const rec of (r.data as Recipe[]).sort((a, b) => Number(!!a.household_id) - Number(!!b.household_id))) recipes.set(rec.slug, rec)
     }
+    // Same test as the planner's to_review: a change saved after its last read (only once the profile is complete).
+    const prog = pg.data as { ready?: boolean; changed_at?: string | null } | null
+    const reviewed = (pr.data as { reviewed_at: string | null } | null)?.reviewed_at ?? null
+    const profilePending = prog?.ready && prog.changed_at && reviewed && Date.parse(prog.changed_at) > Date.parse(reviewed) ? prog.changed_at : null
     setError(null)
     setData({
       household: h.data as Household,
@@ -57,6 +65,7 @@ export function useHouseholdData(householdId: string | null) {
       recipes,
       deliveries: (d.data ?? []) as Delivery[],
       notes: (n.data ?? []) as Note[],
+      profilePending,
     })
   }, [householdId])
 
@@ -70,6 +79,7 @@ export function useHouseholdData(householdId: string | null) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notes', filter }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'deliveries', filter }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plans', filter }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter }, load)
       .subscribe()
     const onVisible = () => { if (document.visibilityState === 'visible') load() }
     document.addEventListener('visibilitychange', onVisible)
