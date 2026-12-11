@@ -249,10 +249,14 @@ async function toFill() {
     .in('household_id', ok).gte('delivers_on', today).not('status', 'in', '(ordered,skipped)').order('delivers_on'))
   const items = await must(db.from('delivery_items').select('delivery_id, store').in('delivery_id', ds.map((d) => d.id)))
   const hs = await must(db.from('households').select('id, store').in('id', ok))
-  return ds.filter((d) => (d.shopping ?? []).length).map((d) => ({
-    ...d, store: hs.find((h) => h.id === d.household_id)?.store ?? null,
-    empty: ['ah', 'picnic'].filter((st) => !items.some((x) => x.delivery_id === d.id && x.store === st)),
-  })).filter((d) => d.empty.length)
+  // AH is always filled (it also sorts the self-shopping list into store sections); Picnic only for households that
+  // shop at Picnic: its catalogue misses much, so filling it for everyone kept coming back here every hour. A household
+  // that switches to Picnic shows up here at once and gets its Picnic baskets then.
+  return ds.filter((d) => (d.shopping ?? []).length).map((d) => {
+    const store = hs.find((h) => h.id === d.household_id)?.store ?? null
+    const need = store === 'picnic' ? ['ah', 'picnic'] : ['ah']
+    return { ...d, store, empty: need.filter((st) => !items.some((x) => x.delivery_id === d.id && x.store === st)) }
+  }).filter((d) => d.empty.length)
 }
 
 /** Replaces one store's basket of a delivery and stores its totals (Bonus as on delivery day). */
@@ -327,6 +331,9 @@ async function main() {
       out(await must(db.from('signup_allowlist').select('*').order('added_at')))
       break
     case 'profile': {   // answers.store is always the household's current store (households.store; 'self' = no store)
+      // When the planner read it: profile-review marks the profile reviewed as of then, so an edit made while it was
+      // still writing its letter isn't marked as read (the next check reads the profile again).
+      writeFileSync(join(here, `.profile-read-${args[0]}`), new Date().toISOString())
       const p = await must(db.from('profiles').select('*').eq('household_id', args[0]).single())
       const h = await must(db.from('households').select('store, picnic_linked').eq('id', args[0]).single())
       // Everyone's own part (goal, what they don't eat, breakfast/lunch, taste picks): members[].answers. answers.people
@@ -346,9 +353,12 @@ async function main() {
       const cur = await must(db.from('profiles').select('questions').eq('household_id', args[0]).single())
       const answered = ((cur.questions ?? []) as { q: string; a?: string }[]).filter((q) => q.a)
       const asked = args[2] ? (readJson(args[2]) as string[]).map((q) => ({ q })) : []
-      const now = new Date().toISOString()
+      // Reviewed as of when `profile` was read (not now, and updated_at stays: it is when they last changed it).
+      const readFile = join(here, `.profile-read-${args[0]}`)
+      const read = existsSync(readFile) ? readFileSync(readFile, 'utf8').trim() : ''
+      const reviewedAt = read && Date.now() - Date.parse(read) < 3600_000 ? read : new Date().toISOString()
       await must(db.from('profiles').update({ profile_md: readFileSync(args[1], 'utf8'), questions: [...answered, ...asked],
-        reviewed_at: now, updated_at: now }).eq('household_id', args[0]).select('household_id'))
+        reviewed_at: reviewedAt }).eq('household_id', args[0]).select('household_id'))
       out({ ok: true, questions: asked.length })
       break
     }

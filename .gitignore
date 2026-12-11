@@ -36,3 +36,4 @@ engine/watch.pid
 engine/alerts.jsonl
 engine/alerts.seen.jsonl
 engine/watch.beat
+engine/.profile-read-*
