@@ -3,19 +3,22 @@
 // list into a done card. "Kopieer lijst" puts what is still open on the clipboard or in the share sheet.
 // The list is in walking order (lib/aisles): groente en fruit first, diepvries last, unless the household set its
 // own route through its store ("Route aanpassen"; households.aisle_order, shared by everyone in the household).
+// "Niet in de winkel?": the line shows the planner's alternative (`alt`) and that is what you tick off; when there is
+// none, or the store doesn't have that either, the planner is asked for something else (a 'missing' note).
 import { useEffect, useRef, useState } from 'react'
-import type { Delivery } from '../lib/types'
+import type { Delivery, ShoppingItem } from '../lib/types'
 import { fmtLong, fmtShort } from '../lib/dates'
 import { friendly } from '../lib/errors'
-import { listText, markOrdered, setChecked } from '../lib/shop'
+import { askAlternative, listText, markOrdered, setChecked, setMissing } from '../lib/shop'
 import { AISLES, byAisle, routeOrder, useCategories, type Aisle } from '../lib/aisles'
 import { supabase } from '../lib/supabase'
 import { CheckIcon } from './Icons'
 import { Sheet, Toast, type ToastMsg } from './ui'
 
-type Props = { delivery: Delivery; householdId: string; aisleOrder: string[] | null; onChange: () => void }
+type Props = { delivery: Delivery; householdId: string; aisleOrder: string[] | null; onChange: () => void; asked: string[] }
 
-export default function StoreList({ delivery, householdId, aisleOrder, onChange }: Props) {
+export default function StoreList({ delivery, householdId, aisleOrder, onChange, asked }: Props) {
+  const [noStock, setNoStock] = useState<ShoppingItem | null>(null)
   const [toast, setToast] = useState<ToastMsg | null>(null)
   const [route, setRoute] = useState<Aisle[]>(() => routeOrder(aisleOrder))
   const [editing, setEditing] = useState(false)
@@ -37,6 +40,24 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange 
     setMine((m) => ({ ...m, [item]: checked }))
     try { await setChecked(delivery.id, item, checked) }
     catch (e) { setMine((m) => { const n = { ...m }; delete n[item]; return n }); setToast({ text: friendly(e) }) }
+  }
+
+  async function takeAlt(it: ShoppingItem) {
+    setNoStock(null)
+    try { await setMissing(delivery.id, it.item, true); onChange() } catch (e) { setToast({ text: friendly(e) }) }
+  }
+  async function ask(it: ShoppingItem) {
+    setNoStock(null)
+    try {
+      if (!it.missing) await setMissing(delivery.id, it.item, true)
+      await askAlternative(householdId, delivery.delivers_on, it.item)
+      setToast({ text: 'Gevraagd. De planner zoekt iets anders, meestal binnen een paar minuten.' })
+      onChange()
+    } catch (e) { setToast({ text: friendly(e) }) }
+  }
+  async function haveIt(it: ShoppingItem) {
+    setNoStock(null)
+    try { await setMissing(delivery.id, it.item, false); onChange() } catch (e) { setToast({ text: friendly(e) }) }
   }
 
   async function finish(isDone: boolean) {
@@ -109,11 +130,20 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange 
             <div key={g.aisle} className="aisle">
               <h4 className="aisle-name">{g.aisle}</h4>
               {g.items.map((it) => (
-                <label key={it.item} className={`shop-item${it.checked ? ' done' : ''}`}>
-                  <input type="checkbox" checked={it.checked} onChange={(e) => tick(it.item, e.target.checked)} />
-                  <span className="name">{it.item}</span>
-                  <span className="count">{it.count > 1 ? `${it.count}×` : ''}</span>
-                </label>
+                <div key={it.item} className={`shop-item-row${it.checked ? ' done' : ''}`}>
+                  <label className={`shop-item${it.checked ? ' done' : ''}`}>
+                    <input type="checkbox" checked={it.checked} onChange={(e) => tick(it.item, e.target.checked)} />
+                    <span className="name">
+                      {it.missing ? <><s className="muted">{it.item}</s><br />
+                        {asked.includes(it.item) ? <span className="small muted">De planner zoekt iets anders…</span>
+                          : it.alt ? <span className="alt">Neem: {it.alt}</span> : null}</> : it.item}
+                    </span>
+                    <span className="count">{it.count > 1 ? `${it.count}×` : ''}</span>
+                  </label>
+                  {!it.checked && (
+                    <button className="icon-btn flat no-stock" aria-label={`${it.item} is er niet`} onClick={() => setNoStock(it)}>⋯</button>
+                  )}
+                </div>
               ))}
             </div>
           ))}
@@ -122,6 +152,38 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange 
       <div className="order-bar">
         <button className="btn order block" onClick={() => finish(true)}>Klaar met boodschappen</button>
       </div>
+      {noStock && (
+        <Sheet label="Niet in de winkel" onClose={() => setNoStock(null)}>
+          <div className="body top stack" style={{ gap: 12 }}>
+            {!noStock.missing ? (
+              <>
+                <h2>{noStock.item} is er niet?</h2>
+                {noStock.alt ? (
+                  <>
+                    <p className="muted">Neem dan dit, dat past ook in het recept:</p>
+                    <p className="alt-big">{noStock.alt}</p>
+                    <button className="btn block" onClick={() => takeAlt(noStock)}>Dat neem ik</button>
+                    <button className="btn ghost block" onClick={() => ask(noStock)}>Dat hebben ze ook niet</button>
+                  </>
+                ) : (
+                  <>
+                    <p className="muted">De planner zoekt iets anders dat in het recept past, meestal binnen een paar minuten. Je krijgt een melding en het staat dan hier op de lijst.</p>
+                    <button className="btn block" onClick={() => ask(noStock)}>Vraag de planner</button>
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <h2>{noStock.item}</h2>
+                {noStock.alt && !asked.includes(noStock.item) && <p className="muted">In plaats daarvan: <b>{noStock.alt}</b></p>}
+                {noStock.alt && !asked.includes(noStock.item) && <button className="btn ghost block" onClick={() => ask(noStock)}>Dat hebben ze ook niet</button>}
+                <button className="btn ghost block" onClick={() => haveIt(noStock)}>Toch gevonden</button>
+              </>
+            )}
+            <button className="btn ghost block" onClick={() => setNoStock(null)}>Annuleren</button>
+          </div>
+        </Sheet>
+      )}
       {editing && (
         <Sheet label="Route door de winkel" onClose={() => closeRoute()}>
           <div className="body top stack" style={{ gap: 12 }}>

@@ -54,7 +54,11 @@ export type Recipe = {
   meals?: string[]
 }
 
-export type ShoppingItem = { item: string; count: number; price_cents?: number; checked?: boolean }
+export type ShoppingItem = {
+  item: string; count: number; price_cents?: number; checked?: boolean
+  alt?: string        // what to take when the store doesn't have it (the planner writes one per line)
+  missing?: boolean   // the store didn't have it: the alternative is what goes in the cart
+}
 
 export type Delivery = {
   id: string
@@ -85,7 +89,7 @@ export type Note = {
   id: string
   household_id: string
   author: string
-  kind: 'note' | 'away' | 'swap' | 'redo' | 'wish' | 'no_receive'
+  kind: 'note' | 'away' | 'swap' | 'redo' | 'wish' | 'no_receive' | 'missing'
   from_date: string | null
   to_date: string | null
   body: string

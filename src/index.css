@@ -482,3 +482,8 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 .icon-btn.flat:disabled { opacity: 0.25; cursor: default; }
 .check-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow-card); cursor: pointer; }
 .check-row input { width: 22px; height: 22px; margin-top: 2px; flex: none; accent-color: var(--green-700); }
+.shop-item-row { display: flex; align-items: center; }
+.shop-item-row .shop-item { flex: 1; min-width: 0; }
+.shop-item-row .no-stock { flex: none; margin-right: 6px; color: var(--muted, #888); font-size: 18px; }
+.shop-item .alt { font-size: 14px; color: var(--green-700, #2f7a4a); font-weight: 600; }
+.alt-big { font-size: 18px; font-weight: 700; color: var(--green-700, #2f7a4a); margin: 0; }

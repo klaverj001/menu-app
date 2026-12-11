@@ -428,6 +428,15 @@ async function main() {
       out(row)
       break
     }
+    case 'set-alt': {   // <delivery id> <item exactly as on the list> <alternative>: one line's alternative, ticks kept
+      const d = await must(db.from('deliveries').select('shopping').eq('id', args[0]).single())
+      const list = (d.shopping ?? []) as { item: string; alt?: string }[]
+      if (!list.some((l) => l.item === args[1])) fail(`no line "${args[1]}" on that list`)
+      const shopping = list.map((l) => (l.item === args[1] ? { ...l, alt: args[2], missing: true } : l))
+      await must(db.from('deliveries').update({ shopping, updated_at: new Date().toISOString() }).eq('id', args[0]).select('id'))
+      out({ ok: true })
+      break
+    }
     case 'skip-delivery': {   // a delivery that won't happen (moved or not ordered); never an ordered one
       const d = await must(db.from('deliveries').select('status').eq('id', args[0]).single())
       if (d.status === 'ordered') fail('this delivery is already ordered')

@@ -50,10 +50,23 @@ export async function setChecked(deliveryId: string, item: string, checked: bool
   if (error) throw error
 }
 
+export async function setMissing(deliveryId: string, item: string, missing: boolean) {
+  const { error } = await supabase.rpc('set_shopping_missing', { p_delivery: deliveryId, p_item: item, p_missing: missing })
+  if (error) throw error
+}
+
+/** The store has neither the product nor its alternative: the planner picks something else (a 'missing' note;
+ *  it writes the new alternative on the line, replies and sends a notification, usually within a few minutes). */
+export async function askAlternative(householdId: string, day: string, item: string) {
+  const { error } = await supabase.from('notes').insert({ household_id: householdId, kind: 'missing', from_date: day, to_date: day, body: item })
+  if (error) throw error
+}
+
 /** The list as plain text, one product per line ("2× Halfvolle melk"): pasting it into Reminders on the iPhone
  *  gives one item per line. Only what isn't ticked off yet. */
-export function listText(items: { item: string; count: number; checked?: boolean }[]) {
-  return items.filter((i) => !i.checked).map((i) => (i.count > 1 ? `${i.count}× ${i.item}` : i.item)).join('\n')
+export function listText(items: { item: string; count: number; checked?: boolean; missing?: boolean; alt?: string }[]) {
+  const name = (i: { item: string; missing?: boolean; alt?: string }) => (i.missing && i.alt ? i.alt : i.item)
+  return items.filter((i) => !i.checked).map((i) => (i.count > 1 ? `${i.count}× ${name(i)}` : name(i))).join('\n')
 }
 
 /** The Bonus offer if it still counts on that day (after its last day the normal price applies again). */
