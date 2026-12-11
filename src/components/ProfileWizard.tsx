@@ -281,8 +281,10 @@ export default function ProfileWizard({ householdId, userId, myName, isOwner, st
             {h.store === 'self' && <p className="small muted">Je krijgt een boodschappenlijst in het Winkelmandje.</p>}
           </div>
           <div className="group"><h3>{delivered ? 'Op welke dagen willen jullie de boodschappen laten bezorgen?' : 'Op welke dagen doen jullie boodschappen?'}</h3>
-            <p className="small muted">Elke {delivered ? 'bezorging' : 'boodschappendag'} koopt in voor de maaltijden tot de volgende. Twee dagen per week houdt alles vers.</p>
-            <Chips options={DAYS} value={h.delivery_days ?? []} onPick={(v) => setHouse({ delivery_days: toggleIn(h.delivery_days, v) })} multi /></div>
+            <p className="small muted">Tik zoveel dagen aan als je per week wilt: één dag is één keer per week. Elke {delivered ? 'bezorging' : 'boodschappendag'} koopt in voor de maaltijden tot de volgende.
+              Vaker is verser{delivered ? ', minder vaak scheelt bezorgkosten' : ''}.</p>
+            <Chips options={DAYS} value={h.delivery_days ?? []} onPick={(v) => setHouse({ delivery_days: toggleIn(h.delivery_days, v) })} multi />
+            {(h.delivery_days?.length ?? 0) > 0 && <p className="small"><b>{h.delivery_days!.length}× per week</b></p>}</div>
           {delivered && (
             <div className="group"><h3>Liefst bezorgd</h3>
               <Chips options={WINDOWS} value={h.delivery_window ? [h.delivery_window] : []} onPick={(v) => setHouse({ delivery_window: v })} /></div>
