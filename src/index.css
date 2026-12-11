@@ -480,3 +480,5 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 .route-list li::before { content: counter(r); width: 22px; color: var(--muted); font-weight: 700; font-size: 14px; }
 .icon-btn.flat { box-shadow: none; background: transparent; font-size: 20px; }
 .icon-btn.flat:disabled { opacity: 0.25; cursor: default; }
+.check-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow-card); cursor: pointer; }
+.check-row input { width: 22px; height: 22px; margin-top: 2px; flex: none; accent-color: var(--green-700); }

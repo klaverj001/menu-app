@@ -45,12 +45,29 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
   const awayNotes = data.notes.filter((n) => n.kind === 'away' && n.status === 'open')
   const awayNote = (day: string) => awayNotes.find((n) => n.from_date && n.from_date <= day && (n.to_date ?? n.from_date) >= day)
 
-  async function markAway(day: string) {
+  // Not home on a day: not eating at home (dinner goes), and/or not home to take that day's delivery in (the planner
+  // moves it to the first day they are home). Two separate notes, so either can be undone on its own.
+  const receiveNotes = data.notes.filter((n) => n.kind === 'no_receive' && n.status === 'open')
+  const receiveNote = (day: string) => receiveNotes.find((n) => n.from_date === day)
+  const online = data.household.store === 'ah' || data.household.store === 'picnic'
+  const deliveryOn = (day: string) => online
+    ? data.deliveries.find((x) => x.delivers_on === day && !['skipped', 'ordered'].includes(x.status)) : undefined
+  const [eatOut, setEatOut] = useState(true)
+  const [noReceive, setNoReceive] = useState(true)
+
+  async function markAway(day: string, eat: boolean, receive: boolean) {
     setAwayDay(null)
-    const { data: row, error } = await supabase.from('notes')
-      .insert({ household_id: data.household.id, kind: 'away', from_date: day, to_date: day, body: 'Niet thuis eten' }).select('id').single()
+    const rows = [
+      ...(eat ? [{ household_id: data.household.id, kind: 'away', from_date: day, to_date: day, body: 'Niet thuis eten' }] : []),
+      ...(receive ? [{ household_id: data.household.id, kind: 'no_receive', from_date: day, to_date: day, body: 'Niet thuis om de bezorging aan te nemen' }] : []),
+    ]
+    if (!rows.length) return
+    const { data: made, error } = await supabase.from('notes').insert(rows).select('id')
     if (error) { setToast({ text: friendly(error) }); return }
-    setToast({ text: 'Genoteerd', undo: () => { undoAway(row.id) } })
+    setToast({ text: receive ? 'Genoteerd, de planner verplaatst je bezorging' : 'Genoteerd', undo: () => { for (const r of made ?? []) undoAway(r.id) } })
+  }
+  function askAway(day: string, eatPossible: boolean) {
+    setEatOut(eatPossible); setNoReceive(!!deliveryOn(day)); setAwayDay(day)
   }
   async function undoAway(id: string) {
     const { error } = await supabase.from('notes').delete().eq('id', id)
@@ -125,7 +142,8 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
               <div id={`d-${d.day}`} className={`day ${d.day < today ? 'past' : ''}`}>
                 <div className="day-head">
                   <h2>{fmtRelative(d.day)}</h2>
-                  {!away && d.day >= today && d.dinner && <button className="btn ghost small" onClick={() => setAwayDay(d.day)}>Niet thuis?</button>}
+                  {d.day >= today && ((!away && d.dinner) || (deliveryOn(d.day) && !receiveNote(d.day))) &&
+                    <button className="btn ghost small" onClick={() => askAway(d.day, !away && !!d.dinner)}>Niet thuis?</button>}
                 </div>
                 <DayWishes day={d.day} notes={data.notes} toast={setToast} />
                 {away
@@ -136,6 +154,15 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
                     </div>
                   )
                   : <MealCard d={d} slot="dinner" {...cardProps} />}
+                {(() => {
+                  const rn = receiveNote(d.day)
+                  return rn && (
+                    <div className="away-strip">
+                      <span>Niet thuis om de bezorging aan te nemen. De planner verplaatst hem naar de eerste dag dat je thuis bent.</span>
+                      <button className="btn ghost small" onClick={() => undoAway(rn.id)}>Ongedaan maken</button>
+                    </div>
+                  )
+                })()}
                 {(d.breakfast || d.lunch) && (
                   <div className="halves">
                     <MealCard d={d} slot="breakfast" half {...cardProps} />
@@ -157,11 +184,33 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
 
       {awayDay && (
         <Sheet label="Niet thuis eten" onClose={() => setAwayDay(null)}>
-          <div className="body top">
-            <h2>Niet thuis eten op {fmtLong(awayDay)}?</h2>
-            <p className="muted">Dan gaat het avondeten van die dag van de lijst. Ontbijt en lunch blijven staan.</p>
-            <button className="btn block" onClick={() => markAway(awayDay)}>Ja, niet thuis</button>
-            <button className="btn ghost block" onClick={() => setAwayDay(null)}>Toch wel</button>
+          <div className="body top stack" style={{ gap: 12 }}>
+            <h2>Niet thuis op {fmtLong(awayDay)}?</h2>
+            {(() => {
+              const day = data.days.find((x) => x.day === awayDay)
+              const canEat = !!day?.dinner && !day.away && !awayNote(awayDay)
+              const del = deliveryOn(awayDay)
+              const canReceive = !!del && !receiveNote(awayDay)
+              if (!canReceive) return (
+                <>
+                  <p className="muted">Dan gaat het avondeten van die dag van de lijst. Ontbijt en lunch blijven staan.</p>
+                  <button className="btn block" onClick={() => markAway(awayDay, true, false)}>Ja, niet thuis eten</button>
+                </>
+              )
+              return (
+                <>
+                  <p className="muted">Op deze dag komt je bezorging. Wat klopt er?</p>
+                  {canEat && (
+                    <label className="check-row"><input type="checkbox" checked={eatOut} onChange={(e) => setEatOut(e.target.checked)} />
+                      <span><b>Niet thuis eten</b><br /><span className="small muted">Het avondeten gaat van de lijst.</span></span></label>
+                  )}
+                  <label className="check-row"><input type="checkbox" checked={noReceive} onChange={(e) => setNoReceive(e.target.checked)} />
+                    <span><b>Niet thuis om de bezorging aan te nemen</b><br /><span className="small muted">De planner verplaatst hem naar de eerste dag daarna dat je thuis bent.</span></span></label>
+                  <button className="btn block" disabled={!(canEat && eatOut) && !noReceive} onClick={() => markAway(awayDay, canEat && eatOut, noReceive)}>Doorgeven</button>
+                </>
+              )
+            })()}
+            <button className="btn ghost block" onClick={() => setAwayDay(null)}>Toch wel thuis</button>
           </div>
         </Sheet>
       )}
