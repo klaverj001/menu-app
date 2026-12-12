@@ -20,28 +20,28 @@ const PRODUCT_COLS = 'id, name, brand, unit, price_cents, bonus, bonus_until, im
 /** Where AH keeps these things. */
 const CATS = ['Drogisterij', 'Huishouden', 'Koffie, thee', 'Gezondheid en sport', 'Baby en kind', 'Huisdier', 'Koken, tafelen, vrije tijd']
 
-/** A starting list: name, what to look for at AH, how many days it lasts two people. */
-export const STARTER: { kind: Kind; name: string; q: string; days: number }[] = [
-  { kind: 'Wassen', name: 'Wasmiddel', q: 'wasmiddel', days: 42 },
-  { kind: 'Wassen', name: 'Wasverzachter', q: 'wasverzachter', days: 56 },
-  { kind: 'Afwas', name: 'Vaatwastabletten', q: 'vaatwastabletten', days: 35 },
-  { kind: 'Afwas', name: 'Afwasmiddel', q: 'afwasmiddel', days: 42 },
-  { kind: 'Afwas', name: 'Vaatwasserzout', q: 'vaatwasserzout', days: 91 },
-  { kind: 'Afwas', name: 'Glansspoelmiddel', q: 'glansspoel', days: 91 },
-  { kind: 'Schoonmaak', name: 'Allesreiniger', q: 'allesreiniger', days: 56 },
-  { kind: 'Schoonmaak', name: 'WC-reiniger', q: 'toiletreiniger', days: 42 },
-  { kind: 'Schoonmaak', name: 'Sponsjes', q: 'schuursponzen', days: 42 },
-  { kind: 'Badkamer', name: 'Shampoo', q: 'shampoo', days: 42 },
-  { kind: 'Badkamer', name: 'Douchegel', q: 'douchegel', days: 28 },
-  { kind: 'Badkamer', name: 'Tandpasta', q: 'tandpasta', days: 35 },
-  { kind: 'Badkamer', name: 'Deodorant', q: 'deodorant', days: 35 },
-  { kind: 'Badkamer', name: 'Handzeep', q: 'handzeep', days: 35 },
-  { kind: 'Papier', name: 'Toiletpapier', q: 'toiletpapier', days: 21 },
-  { kind: 'Papier', name: 'Keukenrol', q: 'keukenpapier', days: 28 },
-  { kind: 'Papier', name: 'Vuilniszakken', q: 'pedaalemmerzakken', days: 42 },
-  { kind: 'Koffie en thee', name: 'Koffie', q: 'koffiebonen', days: 21 },
-  { kind: 'Koffie en thee', name: 'Thee', q: 'thee', days: 42 },
-  { kind: 'Overig', name: 'Aluminiumfolie', q: 'aluminiumfolie', days: 91 },
+/** A starting list: name, a plain AH product to start with (changeable per product), how many days it lasts two. */
+export const STARTER: { kind: Kind; name: string; ah: string; days: number }[] = [
+  { kind: 'Wassen', name: 'Wasmiddel', ah: '570812', days: 35 },          // AH Wasmiddel kleur, 25 wasbeurten
+  { kind: 'Wassen', name: 'Wasverzachter', ah: '583312', days: 42 },      // AH geconcentreerd, 30 wasbeurten
+  { kind: 'Afwas', name: 'Vaatwastabletten', ah: '232662', days: 35 },    // AH Power all in 1, 40 stuks
+  { kind: 'Afwas', name: 'Afwasmiddel', ah: '51855', days: 42 },          // AH original 0,5 l
+  { kind: 'Afwas', name: 'Vaatwasserzout', ah: '164909', days: 91 },      // AH 2 kg
+  { kind: 'Afwas', name: 'Glansspoelmiddel', ah: '164895', days: 91 },    // Finish 400 ml
+  { kind: 'Schoonmaak', name: 'Allesreiniger', ah: '127997', days: 56 },  // AH citrus 1,25 l
+  { kind: 'Schoonmaak', name: 'WC-reiniger', ah: '479872', days: 42 },    // AH citrus 1 l
+  { kind: 'Schoonmaak', name: 'Sponsjes', ah: '492713', days: 42 },       // AH schuurspons zacht, 3 stuks
+  { kind: 'Badkamer', name: 'Shampoo', ah: '221543', days: 42 },          // Palmolive 350 ml
+  { kind: 'Badkamer', name: 'Douchegel', ah: '549626', days: 28 },        // Fa 250 ml
+  { kind: 'Badkamer', name: 'Tandpasta', ah: '553430', days: 35 },        // Prodent 75 ml
+  { kind: 'Badkamer', name: 'Deodorant', ah: '3005', days: 35 },          // Fa spray 150 ml
+  { kind: 'Badkamer', name: 'Handzeep', ah: '406070', days: 91 },         // Etos navul 1 l
+  { kind: 'Papier', name: 'Toiletpapier', ah: '571275', days: 28 },       // AH 3-laags 8=12 rollen
+  { kind: 'Papier', name: 'Keukenrol', ah: '584469', days: 28 },          // AH sterk 3=6 rollen
+  { kind: 'Papier', name: 'Vuilniszakken', ah: '136149', days: 42 },      // AH pedaalemmerzakken 50 stuks
+  { kind: 'Koffie en thee', name: 'Koffie', ah: '161534', days: 21 },     // Perla koffiebonen 500 g
+  { kind: 'Koffie en thee', name: 'Thee', ah: '381377', days: 42 },       // AH Engelse melange 50 stuks
+  { kind: 'Overig', name: 'Aluminiumfolie', ah: '213910', days: 91 },     // AH 30 meter
 ]
 
 /** Days it lasts this household: a rhythm for two, scaled by how many there are, in whole weeks. */
@@ -69,24 +69,19 @@ export async function searchProducts(q: string) {
   if (error) throw error
   return data as SupplyProduct[]
 }
-/** A sensible first pick: AH's own brand if there is one, else the cheapest. */
-async function firstPick(q: string) {
-  const found = await searchProducts(q)
-  return found.find((p) => (p.brand ?? p.name).startsWith('AH')) ?? found[0] ?? null
-}
-
 export const sync = async (householdId: string) => {
   const { error } = await supabase.rpc('sync_supplies', { p_household: householdId })
   if (error) throw error
 }
 
-/** The starting list: each with its first AH pick, half a round from now (there is usually some left in the house). */
+/** The starting list: each with its AH product, half a round from now (there is usually some left in the house). */
 export async function addStarter(householdId: string, picks: typeof STARTER, people: number) {
-  const rows = await Promise.all(picks.map(async (s) => {
+  const known = await loadProducts(picks.map((s) => s.ah))   // a product AH no longer sells: none yet, pick one later
+  const rows = picks.map((s) => {
     const every = suggestDays(s.days, people)
-    return { household_id: householdId, name: s.name, kind: s.kind, ah_id: (await firstPick(s.q))?.id ?? null,
+    return { household_id: householdId, name: s.name, kind: s.kind, ah_id: known.has(s.ah) ? s.ah : null,
       every_days: every, next_due: addDays(todayISO(), Math.round(every / 2)) }
-  }))
+  })
   const { error } = await supabase.from('supplies').insert(rows)
   if (error) throw error
   await sync(householdId)
