@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Delivery, ShoppingItem } from '../lib/types'
 import { fmtLong, fmtShort } from '../lib/dates'
 import { friendly } from '../lib/errors'
-import { askAlternative, listText, markOrdered, setChecked, setMissing } from '../lib/shop'
+import { askAlternative, listText, markOrdered, setChecked, setMissing, useSecondAlt } from '../lib/shop'
 import { AISLES, byAisle, routeOrder, useCategories, type Aisle } from '../lib/aisles'
 import { supabase } from '../lib/supabase'
 import { CheckIcon } from './Icons'
@@ -18,7 +18,8 @@ import { Sheet, Toast, type ToastMsg } from './ui'
 type Props = { delivery: Delivery; householdId: string; aisleOrder: string[] | null; onChange: () => void; asked: string[] }
 
 export default function StoreList({ delivery, householdId, aisleOrder, onChange, asked }: Props) {
-  const [noStock, setNoStock] = useState<ShoppingItem | null>(null)
+  // The "Niet verkrijgbaar" sheet: which line, and whether it shows the first or the second alternative.
+  const [noStock, setNoStock] = useState<{ it: ShoppingItem; second: boolean } | null>(null)
   const [toast, setToast] = useState<ToastMsg | null>(null)
   const [route, setRoute] = useState<Aisle[]>(() => routeOrder(aisleOrder))
   const [editing, setEditing] = useState(false)
@@ -42,9 +43,10 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange,
     catch (e) { setMine((m) => { const n = { ...m }; delete n[item]; return n }); setToast({ text: friendly(e) }) }
   }
 
-  async function takeAlt(it: ShoppingItem) {
+  async function takeAlt(it: ShoppingItem, second: boolean) {
     setNoStock(null)
-    try { await setMissing(delivery.id, it.item, true); onChange() } catch (e) { setToast({ text: friendly(e) }) }
+    try { await (second ? useSecondAlt(delivery.id, it.item) : setMissing(delivery.id, it.item, true)); onChange() }
+    catch (e) { setToast({ text: friendly(e) }) }
   }
   async function ask(it: ShoppingItem) {
     setNoStock(null)
@@ -141,7 +143,7 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange,
                     <span className="count">{it.count > 1 ? `${it.count}×` : ''}</span>
                   </label>
                   {!it.checked && (
-                    <button className="icon-btn flat no-stock" aria-label={`${it.item} niet verkrijgbaar`} onClick={() => setNoStock(it)}>⋯</button>
+                    <button className="icon-btn flat no-stock" aria-label={`${it.item} niet verkrijgbaar`} onClick={() => setNoStock({ it, second: false })}>⋯</button>
                   )}
                 </div>
               ))}
@@ -152,38 +154,42 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange,
       <div className="order-bar">
         <button className="btn order block" onClick={() => finish(true)}>Klaar met boodschappen</button>
       </div>
-      {noStock && (
-        <Sheet label="Niet verkrijgbaar" onClose={() => setNoStock(null)}>
-          <div className="body top stack" style={{ gap: 12 }}>
-            {!noStock.missing ? (
-              <>
-                <h2>{noStock.item} niet verkrijgbaar?</h2>
-                {noStock.alt ? (
-                  <>
-                    <p className="muted">Neem dan dit, dat past ook in het recept:</p>
-                    <p className="alt-big">{noStock.alt}</p>
-                    <button className="btn block" onClick={() => takeAlt(noStock)}>Dat neem ik</button>
-                    <button className="btn ghost block" onClick={() => ask(noStock)}>Dat is ook niet verkrijgbaar</button>
-                  </>
-                ) : (
-                  <>
-                    <p className="muted">De planner zoekt iets anders dat in het recept past, meestal binnen een paar minuten. Je krijgt een melding en het staat dan hier op de lijst.</p>
-                    <button className="btn block" onClick={() => ask(noStock)}>Vraag de planner</button>
-                  </>
-                )}
-              </>
-            ) : (
-              <>
-                <h2>{noStock.item}</h2>
-                {noStock.alt && !asked.includes(noStock.item) && <p className="muted">In plaats daarvan: <b>{noStock.alt}</b></p>}
-                {noStock.alt && !asked.includes(noStock.item) && <button className="btn ghost block" onClick={() => ask(noStock)}>Dat is ook niet verkrijgbaar</button>}
-                <button className="btn ghost block" onClick={() => haveIt(noStock)}>Toch gevonden</button>
-              </>
-            )}
-            <button className="btn ghost block" onClick={() => setNoStock(null)}>Annuleren</button>
-          </div>
-        </Sheet>
-      )}
+      {noStock && (() => {
+        const { it, second } = noStock
+        const waiting = asked.includes(it.item)
+        // What to offer now: before marking, the first alternative; after "ook niet verkrijgbaar", the second one.
+        // A line already marked missing shows its current alternative, and offers the second one if it is still there.
+        const offer = !it.missing ? (second ? it.alt2 : it.alt) : (second ? it.alt2 : undefined)
+        const notEither = () => (offer === it.alt && it.alt2 && !second) || (it.missing && it.alt2 && !second)
+          ? setNoStock({ it, second: true }) : ask(it)
+        return (
+          <Sheet label="Niet verkrijgbaar" onClose={() => setNoStock(null)}>
+            <div className="body top stack" style={{ gap: 12 }}>
+              <h2>{it.missing && !second ? it.item : `${it.missing || second ? it.alt : it.item} niet verkrijgbaar?`}</h2>
+              {offer ? (
+                <>
+                  <p className="muted">Neem dan dit, dat past ook in het recept:</p>
+                  <p className="alt-big">{offer}</p>
+                  <button className="btn block" onClick={() => takeAlt(it, second)}>Dat neem ik</button>
+                  <button className="btn ghost block" onClick={notEither}>Dat is ook niet verkrijgbaar</button>
+                </>
+              ) : it.missing && !second ? (
+                <>
+                  {it.alt && !waiting && <p className="muted">In plaats daarvan: <b>{it.alt}</b></p>}
+                  {it.alt && !waiting && <button className="btn ghost block" onClick={notEither}>{it.alt} is ook niet verkrijgbaar</button>}
+                  <button className="btn ghost block" onClick={() => haveIt(it)}>Toch gevonden</button>
+                </>
+              ) : (
+                <>
+                  <p className="muted">De planner zoekt iets anders dat in het recept past, meestal binnen een paar minuten. Je krijgt een melding en het staat dan hier op de lijst.</p>
+                  <button className="btn block" onClick={() => ask(it)}>Vraag de planner</button>
+                </>
+              )}
+              <button className="btn ghost block" onClick={() => setNoStock(null)}>Annuleren</button>
+            </div>
+          </Sheet>
+        )
+      })()}
       {editing && (
         <Sheet label="Route door de winkel" onClose={() => closeRoute()}>
           <div className="body top stack" style={{ gap: 12 }}>

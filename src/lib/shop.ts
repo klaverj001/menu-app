@@ -55,6 +55,12 @@ export async function setMissing(deliveryId: string, item: string, missing: bool
   if (error) throw error
 }
 
+/** The first alternative isn't there either: the second one becomes the one to take. */
+export async function useSecondAlt(deliveryId: string, item: string) {
+  const { error } = await supabase.rpc('use_second_alt', { p_delivery: deliveryId, p_item: item })
+  if (error) throw error
+}
+
 /** The store has neither the product nor its alternative: the planner picks something else (a 'missing' note;
  *  it writes the new alternative on the line, replies and sends a notification, usually within a few minutes). */
 export async function askAlternative(householdId: string, day: string, item: string) {

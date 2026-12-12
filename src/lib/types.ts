@@ -57,6 +57,7 @@ export type Recipe = {
 export type ShoppingItem = {
   item: string; count: number; price_cents?: number; checked?: boolean
   alt?: string        // what to take when the store doesn't have it (the planner writes one per line)
+  alt2?: string       // a second one, for when the first isn't there either
   missing?: boolean   // the store didn't have it: the alternative is what goes in the cart
 }
 

@@ -288,6 +288,19 @@ async function toFill() {
   }).filter((d) => d.empty.length)
 }
 
+/** Self-shopping lists (household without a store) with lines that have no alternatives yet: "Niet verkrijgbaar?"
+ *  in the store answers instantly only from `alt`/`alt2` written beforehand. */
+async function toAlt() {
+  const ok = await approved()
+  const today = new Date().toISOString().slice(0, 10)
+  const hs = await must(db.from('households').select('id').in('id', ok).is('store', null))
+  if (!hs.length) return []
+  const ds = await must(db.from('deliveries').select('id, household_id, delivers_on, shopping').in('household_id', hs.map((h) => h.id))
+    .gte('delivers_on', today).not('status', 'in', '(ordered,skipped)').order('delivers_on'))
+  return ds.map((d) => ({ ...d, lacking: ((d.shopping ?? []) as { alt?: string }[]).filter((l) => !l.alt).length }))
+    .filter((d) => d.lacking)
+}
+
 /** Replaces one store's basket of a delivery and stores its totals (Bonus as on delivery day). */
 async function fillDelivery(id: string, store: 'ah' | 'picnic', lines: Line[]) {
   const d = await must(db.from('deliveries').select('id, status, delivers_on, totals').eq('id', id).single())
@@ -428,11 +441,21 @@ async function main() {
       out(row)
       break
     }
+    case 'set-alts': {   // <delivery id> <file.json> {"<item exactly>": ["<alt>", "<alt2>"]}: alternatives, ticks kept
+      const d = await must(db.from('deliveries').select('shopping').eq('id', args[0]).single())
+      const alts = readJson(args[1]) as Record<string, string[]>
+      const list = (d.shopping ?? []) as { item: string; alt?: string; alt2?: string }[]
+      const unknown = Object.keys(alts).filter((k) => !list.some((l) => l.item === k))
+      const shopping = list.map((l) => (alts[l.item]?.[0] ? { ...l, alt: alts[l.item][0], ...(alts[l.item][1] ? { alt2: alts[l.item][1] } : {}) } : l))
+      await must(db.from('deliveries').update({ shopping, updated_at: new Date().toISOString() }).eq('id', args[0]).select('id'))
+      out({ ok: true, set: Object.keys(alts).length - unknown.length, unknown, still_without: shopping.filter((l) => !l.alt).map((l) => l.item) })
+      break
+    }
     case 'set-alt': {   // <delivery id> <item exactly as on the list> <alternative>: one line's alternative, ticks kept
       const d = await must(db.from('deliveries').select('shopping').eq('id', args[0]).single())
       const list = (d.shopping ?? []) as { item: string; alt?: string }[]
       if (!list.some((l) => l.item === args[1])) fail(`no line "${args[1]}" on that list`)
-      const shopping = list.map((l) => (l.item === args[1] ? { ...l, alt: args[2], missing: true } : l))
+      const shopping = list.map((l) => (l.item === args[1] ? { ...l, alt: args[2], alt2: undefined, missing: true } : l))
       await must(db.from('deliveries').update({ shopping, updated_at: new Date().toISOString() }).eq('id', args[0]).select('id'))
       out({ ok: true })
       break
@@ -523,6 +546,7 @@ async function main() {
         notes: [...new Set(notes.map((n) => n.household_id))].map((id) => ({ id, name: name(id), open: notes.filter((n) => n.household_id === id).length })),
         to_fill: (await toFill()).map((d) => ({ delivery_id: d.id, household_id: d.household_id, name: name(d.household_id), delivers_on: d.delivers_on, empty: d.empty })),
         to_review: review.map((r) => ({ id: r.household_id, name: name(r.household_id) })),
+        to_alt: (await toAlt()).map((d) => ({ delivery_id: d.id, household_id: d.household_id, name: name(d.household_id), delivers_on: d.delivers_on, lacking: d.lacking })),
         missed: await missedOrders(),
         first_menu: profiles.filter((p) => p.reviewed_at && !review.some((r) => r.household_id === p.household_id)
           && !plans.some((x) => x.household_id === p.household_id))
