@@ -14,6 +14,9 @@ export type HouseholdData = {
   notes: Note[]
   /** A profile change (or answers to the planner's questions) the planner hasn't read yet: when it was saved. */
   profilePending: string | null
+  /** How many people the household is: people without an account in the profile, plus every account that isn't one
+   *  of them (a shared account like "Cor en Carla" is the people it names). */
+  people: number
 }
 
 /** Everything the app shows for one household, kept fresh with realtime updates. */
@@ -31,7 +34,7 @@ export function useHouseholdData(householdId: string | null) {
       supabase.from('plans').select('*').eq('household_id', householdId).neq('status', 'archived').gte('ends_on', since).order('starts_on'),
       supabase.from('deliveries').select('*').eq('household_id', householdId).gte('delivers_on', since).order('delivers_on'),
       supabase.from('notes').select('*').eq('household_id', householdId).order('created_at', { ascending: false }).limit(50),
-      supabase.from('profiles').select('reviewed_at').eq('household_id', householdId).maybeSingle(),
+      supabase.from('profiles').select('reviewed_at, people:answers->people').eq('household_id', householdId).maybeSingle(),
       supabase.rpc('profile_progress', { p_household: householdId }),
     ])
     const firstError = [h, m, s, p, d, n].find((r) => r.error)?.error
@@ -55,6 +58,8 @@ export function useHouseholdData(householdId: string | null) {
     const prog = pg.data as { ready?: boolean; changed_at?: string | null } | null
     const reviewed = (pr.data as { reviewed_at: string | null } | null)?.reviewed_at ?? null
     const profilePending = prog?.ready && prog.changed_at && reviewed && Date.parse(prog.changed_at) > Date.parse(reviewed) ? prog.changed_at : null
+    const extra = ((pr.data as { people?: { name?: string }[] | null } | null)?.people ?? []).map((x) => (x.name ?? '').trim().toLowerCase()).filter(Boolean)
+    const accounts = ((m.data ?? []) as Member[]).filter((x) => !extra.some((n) => x.display_name.toLowerCase().includes(n))).length
     setError(null)
     setData({
       household: h.data as Household,
@@ -66,6 +71,7 @@ export function useHouseholdData(householdId: string | null) {
       deliveries: (d.data ?? []) as Delivery[],
       notes: (n.data ?? []) as Note[],
       profilePending,
+      people: Math.max(extra.length + accounts, 1),
     })
   }, [householdId])
 

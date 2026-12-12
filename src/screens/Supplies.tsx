@@ -18,7 +18,7 @@ export default function Supplies({ data }: { data: HouseholdData }) {
   const [toast, setToast] = useState<ToastMsg | null>(null)
   const clearToast = useCallback(() => setToast(null), [])
   const today = todayISO()
-  const people = Math.max(data.members.length, 1)
+  const people = data.people
 
   const load = useCallback(async () => {
     try {
@@ -104,9 +104,9 @@ export default function Supplies({ data }: { data: HouseholdData }) {
         </div>
       )}
 
-      {starter && <StarterSheet people={people} onClose={() => setStarter(false)} onAdd={async (picks) => {
+      {starter && <StarterSheet people={people} onClose={() => setStarter(false)} onAdd={async (picks, n) => {
         setStarter(false)
-        try { await addStarter(hh, picks, people); await load(); setToast({ text: `${picks.length} producten toegevoegd` }) }
+        try { await addStarter(hh, picks, n); await load(); setToast({ text: `${picks.length} producten toegevoegd` }) }
         catch (e) { setToast({ text: friendly(e) }) }
       }} />}
       {edit && <EditSheet supply={edit === 'new' ? null : edit} product={edit !== 'new' && edit.ah_id ? prods.get(edit.ah_id) : undefined}
@@ -118,14 +118,23 @@ export default function Supplies({ data }: { data: HouseholdData }) {
   )
 }
 
-function StarterSheet({ people, onClose, onAdd }: { people: number; onClose: () => void; onAdd: (picks: typeof STARTER) => void }) {
+function StarterSheet({ people: counted, onClose, onAdd }: { people: number; onClose: () => void; onAdd: (picks: typeof STARTER, people: number) => void }) {
   const [off, setOff] = useState<Set<string>>(new Set())
+  const [people, setPeople] = useState(counted)
   const picks = STARTER.filter((s) => !off.has(s.name))
   return (
     <Sheet label="Begin met de basis" onClose={onClose}>
       <div className="body top stack" style={{ gap: 12 }}>
         <h2>Wat gebruiken jullie?</h2>
-        <p className="muted">Vink uit wat je niet gebruikt. De app kiest eerst het AH-huismerk en hoe lang iets meegaat; dat pas je daarna per product aan.</p>
+        <p className="muted">Vink uit wat je niet gebruikt. De app kiest eerst een gewoon AH-product en hoe lang iets meegaat; dat pas je daarna per product aan.</p>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <span><b>Met hoeveel zijn jullie?</b><br /><span className="small muted">Met meer mensen is alles sneller op</span></span>
+          <span className="stepper">
+            <button aria-label="Minder mensen" disabled={people <= 1} onClick={() => setPeople(people - 1)}>−</button>
+            <span className="n">{people}</span>
+            <button aria-label="Meer mensen" disabled={people >= 10} onClick={() => setPeople(people + 1)}>+</button>
+          </span>
+        </div>
         {KINDS.map((k) => {
           const items = STARTER.filter((s) => s.kind === k)
           return items.length > 0 && (
@@ -142,7 +151,7 @@ function StarterSheet({ people, onClose, onAdd }: { people: number; onClose: () 
             </div>
           )
         })}
-        <button className="btn block" disabled={!picks.length} onClick={() => onAdd(picks)}>Zet {picks.length} producten op de lijst</button>
+        <button className="btn block" disabled={!picks.length} onClick={() => onAdd(picks, people)}>Zet {picks.length} producten op de lijst</button>
       </div>
     </Sheet>
   )
@@ -151,7 +160,7 @@ function StarterSheet({ people, onClose, onAdd }: { people: number; onClose: () 
 type EditProps = { supply: Supply | null; product?: SupplyProduct; members: HouseholdData['members']; people: number
   onClose: () => void; onSave: (s: Partial<Supply> & { name: string }) => void; onRemove: (s: Supply) => void }
 
-function EditSheet({ supply, product, members, onClose, onSave, onRemove }: EditProps) {
+function EditSheet({ supply, product, members, people, onClose, onSave, onRemove }: EditProps) {
   const [name, setName] = useState(supply?.name ?? '')
   const [kind, setKind] = useState<Kind>(supply?.kind ?? 'Overig')
   const [owner, setOwner] = useState<string | null>(supply?.owner ?? null)
@@ -167,6 +176,12 @@ function EditSheet({ supply, product, members, onClose, onSave, onRemove }: Edit
     return () => clearTimeout(t)
   }, [q])
   const today = todayISO()
+  // Something for one person lasts longer than the same thing shared by everyone: the rhythm follows.
+  function setWho(next: string | null) {
+    if (!owner && next) setWeeks(Math.min(52, Math.round(weeks * people)))
+    if (owner && !next) setWeeks(Math.max(1, Math.round(weeks / people)))
+    setOwner(next)
+  }
 
   return (
     <Sheet label={supply ? supply.name : 'Product toevoegen'} onClose={onClose}>
@@ -206,8 +221,8 @@ function EditSheet({ supply, product, members, onClose, onSave, onRemove }: Edit
         {members.length > 1 && (
           <div className="field"><span className="lbl">Voor wie</span>
             <div className="chips">
-              <button className={`chip ${!owner ? 'on' : ''}`} onClick={() => setOwner(null)}>Iedereen</button>
-              {members.map((m) => <button key={m.user_id} className={`chip ${owner === m.user_id ? 'on' : ''}`} onClick={() => setOwner(m.user_id)}>{m.display_name}</button>)}
+              <button className={`chip ${!owner ? 'on' : ''}`} onClick={() => setWho(null)}>Iedereen</button>
+              {members.map((m) => <button key={m.user_id} className={`chip ${owner === m.user_id ? 'on' : ''}`} onClick={() => setWho(m.user_id)}>{m.display_name}</button>)}
             </div></div>
         )}
 
