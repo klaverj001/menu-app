@@ -122,10 +122,11 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
     )
   }
 
+  // planned 0 = only for dinners nobody is home for ("Niet thuis eten"): not shown, back when they are home.
   const kept = lines.filter((l) => l.count > 0)
-  const removed = lines.filter((l) => l.count === 0)
+  const removed = lines.filter((l) => l.count === 0 && l.planned > 0)
   const covered = new Set(lines.flatMap((l) => (l.for_item ?? '').split(' | ').map((x) => x.toLowerCase())))
-  const missing = delivery.shopping.filter((s) => !covered.has(s.item.toLowerCase()))
+  const missing = delivery.shopping.filter((s) => s.count > 0 && !covered.has(s.item.toLowerCase()))
   const blocked = store === 'picnic' && !picnicLinked
   // AH's link can only add: the whole list, or only what is new since this phone last sent it.
   const newToAh = ahStillToAdd(householdId, lines)

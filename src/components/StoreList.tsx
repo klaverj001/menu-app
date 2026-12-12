@@ -32,7 +32,8 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange,
   const [mine, setMine] = useState<Record<string, boolean>>({})
   useEffect(() => setMine({}), [delivery.shopping])
   const cats = useCategories(delivery.id)
-  const groups = byAisle(delivery.shopping.map((i) => ({ ...i, checked: mine[i.item] ?? !!i.checked })), cats, route)
+  // count 0 = only for dinners nobody is home for ("Niet thuis eten"): off the list until they are home.
+  const groups = byAisle(delivery.shopping.filter((i) => i.count > 0).map((i) => ({ ...i, checked: mine[i.item] ?? !!i.checked })), cats, route)
   const items = groups.flatMap((g) => g.items)
   const done = items.filter((i) => i.checked).length
   const finished = delivery.status === 'ordered'

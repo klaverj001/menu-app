@@ -103,7 +103,7 @@ async function tick() {
   const todo = engine('todo')
   if (todo?.reminded) log(`order reminders sent: ${todo.reminded}`)
   if (!todo || todo.nothing_to_do) return
-  const what = ['notes', 'missed', 'to_fill', 'to_alt', 'to_review', 'first_menu'].filter((k) => todo[k]?.length).map((k) => `${k} ${todo[k].length}`).join(', ')
+  const what = ['notes', 'missed', 'no_dinner', 'to_fill', 'to_tag', 'to_alt', 'to_review', 'first_menu'].filter((k) => todo[k]?.length).map((k) => `${k} ${todo[k].length}`).join(', ')
   log(`work: ${what}`)
   try { await runClaude(todo) } finally { engine('done') }
 }

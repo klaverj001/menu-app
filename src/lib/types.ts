@@ -59,6 +59,8 @@ export type ShoppingItem = {
   alt?: string        // what to take when the store doesn't have it (the planner writes one per line)
   alt2?: string       // a second one, for when the first isn't there either
   missing?: boolean   // the store didn't have it: the alternative is what goes in the cart
+  full?: number       // the count with everyone home; `count` is that minus the parts for days away
+  days?: Record<string, number>   // the part of full for each day's dinner ("Niet thuis eten" takes it off)
 }
 
 export type Delivery = {

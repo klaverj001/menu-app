@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import type { HouseholdData } from '../lib/data'
 import type { Delivery, Household, Meal, PlanDay, Recipe } from '../lib/types'
 import { euros, fmtLong, fmtRelative, fmtShort, fmtWd, parseISO, todayISO } from '../lib/dates'
@@ -17,7 +17,7 @@ import { Photo, Sheet, Toast, type ToastMsg } from '../components/ui'
 
 type Slot = SwapTarget['slot']
 
-export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isOwner: boolean }) {
+export default function MenuScreen({ data, isOwner, onChange }: { data: HouseholdData; isOwner: boolean; onChange: () => void }) {
   const [open, setOpen] = useState<Meal | null>(null)
   const [swap, setSwap] = useState<SwapTarget | null>(null)
   const [awayDay, setAwayDay] = useState<string | null>(null)
@@ -42,11 +42,29 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
     return out
   }, [visible])
 
-  const awayNotes = data.notes.filter((n) => n.kind === 'away' && n.status === 'open')
-  const awayNote = (day: string) => awayNotes.find((n) => n.from_date && n.from_date <= day && (n.to_date ?? n.from_date) >= day)
+  // "Niet thuis eten" is a switch: the dinner stays planned and is only hidden, and its groceries come off the list
+  // and baskets (set_day_away, no planner); switching back puts them back. Shown at once, the server follows.
+  const [awayOver, setAwayOver] = useState<Record<string, boolean>>({})
+  useEffect(() => setAwayOver({}), [data.days])
+  const isAway = (d: PlanDay) => awayOver[d.day] ?? d.away
+  const awaySet = new Set(data.days.filter(isAway).map((d) => d.day))
+  async function setAway(day: string, on: boolean, quiet = false) {
+    setAwayOver((o) => ({ ...o, [day]: on }))
+    const { error } = await supabase.rpc('set_day_away', { p_household: data.household.id, p_day: day, p_away: on })
+    if (error) {
+      setAwayOver((o) => { const n = { ...o }; delete n[day]; return n })
+      setToast({ text: friendly(error) })
+      return
+    }
+    onChange()
+    if (quiet) return
+    const text = on
+      ? ordered(day) ? 'Niet thuis eten. De boodschappen voor die dag zijn al besteld.' : 'Niet thuis eten: het avondeten gaat van de boodschappenlijst'
+      : 'Toch thuis: het avondeten staat er weer'
+    setToast({ text, undo: () => { setAway(day, !on, true) } })
+  }
 
-  // Not home on a day: not eating at home (dinner goes), and/or not home to take that day's delivery in (the planner
-  // moves it to the first day they are home). Two separate notes, so either can be undone on its own.
+  // Not home to take that day's delivery in: a note, the planner moves the delivery to the first day they are home.
   const receiveNotes = data.notes.filter((n) => n.kind === 'no_receive' && n.status === 'open')
   const receiveNote = (day: string) => receiveNotes.find((n) => n.from_date === day)
   const online = data.household.store === 'ah' || data.household.store === 'picnic'
@@ -57,28 +75,30 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
 
   async function markAway(day: string, eat: boolean, receive: boolean) {
     setAwayDay(null)
-    const rows = [
-      ...(eat ? [{ household_id: data.household.id, kind: 'away', from_date: day, to_date: day, body: 'Niet thuis eten' }] : []),
-      ...(receive ? [{ household_id: data.household.id, kind: 'no_receive', from_date: day, to_date: day, body: 'Niet thuis om de bezorging aan te nemen' }] : []),
-    ]
-    if (!rows.length) return
-    const { data: made, error } = await supabase.from('notes').insert(rows).select('id')
+    if (eat) setAway(day, true, receive)
+    if (!receive) return
+    const { data: made, error } = await supabase.from('notes')
+      .insert({ household_id: data.household.id, kind: 'no_receive', from_date: day, to_date: day, body: 'Niet thuis om de bezorging aan te nemen' }).select('id').single()
     if (error) { setToast({ text: friendly(error) }); return }
-    setToast({ text: receive ? 'Genoteerd, de planner verplaatst je bezorging' : 'Genoteerd', undo: () => { for (const r of made ?? []) undoAway(r.id) } })
+    setToast({ text: 'Genoteerd, de planner verplaatst je bezorging', undo: () => { undoNote(made.id); if (eat) setAway(day, false, true) } })
   }
+  // Without a delivery that day it is just the switch; with one, ask whether they can't take it in either.
   function askAway(day: string, eatPossible: boolean) {
-    setEatOut(eatPossible); setNoReceive(!!deliveryOn(day)); setAwayDay(day)
-  }
-  // A day away the planner already took off the menu: "Toch thuis" asks it to put dinner back (a 'home' note).
-  const homeNote = (day: string) => data.notes.find((n) => n.kind === 'home' && n.status === 'open' && n.from_date === day)
-  async function backHome(day: string) {
-    const { data: row, error } = await supabase.from('notes')
-      .insert({ household_id: data.household.id, kind: 'home', from_date: day, to_date: day, body: 'Toch thuis eten' }).select('id').single()
-    if (error) { setToast({ text: friendly(error) }); return }
-    setToast({ text: 'De planner zet het avondeten terug', undo: () => { undoAway(row.id) } })
+    if (!deliveryOn(day) || receiveNote(day)) { setAway(day, true); return }
+    setEatOut(eatPossible); setNoReceive(true); setAwayDay(day)
   }
 
-  async function undoAway(id: string) {
+  /** Home after all on a day whose groceries were already ordered without that dinner: what is still to buy. */
+  function toBuy(day: string) {
+    const del = data.deliveries.find((x) => x.status === 'ordered' && x.covers_from && x.covers_to && x.covers_from <= day && x.covers_to >= day)
+    if (!del) return []
+    return del.shopping.filter((l) => l.days?.[day]).map((l) => {
+      const need = (l.full ?? l.count) - Object.entries(l.days!).reduce((n, [k, v]) => n + (awaySet.has(k) ? v : 0), 0)
+      return { item: l.item, n: need - l.count }
+    }).filter((x) => x.n > 0)
+  }
+
+  async function undoNote(id: string) {
     const { error } = await supabase.from('notes').delete().eq('id', id)
     if (error) setToast({ text: friendly(error) })
   }
@@ -102,7 +122,7 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
               onClick={() => document.getElementById(`d-${d.day}`)?.scrollIntoView({ behavior: 'smooth' })}>
               <span className="wd">{fmtWd(d.day)}</span>
               <span className="dn">{parseISO(d.day).getDate()}</span>
-              {(d.away || awayNote(d.day)) && <span className="dot" />}
+              {isAway(d) && <span className="dot" />}
             </button>
           ))}
         </nav>
@@ -148,8 +168,8 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
         <section key={w.name + w.days[0].day} className="section">
           <div className="week-title"><h3>{w.name}</h3>{w.theme && <span className="theme">{w.theme}</span>}</div>
           {w.days.map((d) => {
-            const note = awayNote(d.day)
-            const away = d.away || !!note
+            const away = isAway(d)
+            const buy = away || d.day < today ? [] : toBuy(d.day)
             const delivery = deliveryFrom(d.day)
             return (
               <Fragment key={d.day}>
@@ -163,24 +183,27 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
                 <DayWishes day={d.day} notes={data.notes} toast={setToast} />
                 {away
                   ? (
-                    <div className="away-strip">
-                      {homeNote(d.day)
-                        ? <span>Toch thuis: de planner zet het avondeten terug, meestal binnen een paar minuten.</span>
-                        : <span>Niet thuis eten</span>}
-                      {note && note.status === 'open'
-                        ? <button className="btn ghost small" onClick={() => undoAway(note.id)}>Ongedaan maken</button>
-                        : homeNote(d.day)
-                          ? <button className="btn ghost small" onClick={() => undoAway(homeNote(d.day)!.id)}>Ongedaan maken</button>
-                          : d.day >= today && <button className="btn ghost small" onClick={() => backHome(d.day)}>Toch thuis</button>}
-                    </div>
+                    <>
+                      <div className="away-strip">
+                        <span>Niet thuis eten</span>
+                        {d.day >= today && <button className="btn ghost small" onClick={() => setAway(d.day, false)}>Toch thuis</button>}
+                      </div>
+                      {d.dinner && <div className="away-dish"><MealCard d={d} slot="dinner" {...cardProps} /></div>}
+                    </>
                   )
                   : <MealCard d={d} slot="dinner" {...cardProps} />}
+                {buy.length > 0 && (
+                  <div className="banner" role="status">
+                    <span className="headline">Niet in je bestelling</span>
+                    <p>Die was al besteld toen je hier niet thuis stond. Koop zelf: {buy.map((b) => (b.n > 1 ? `${b.n}× ${b.item}` : b.item)).join(', ')}.</p>
+                  </div>
+                )}
                 {(() => {
                   const rn = receiveNote(d.day)
                   return rn && (
                     <div className="away-strip">
                       <span>Niet thuis om de bezorging aan te nemen. De planner verplaatst hem naar de eerste dag dat je thuis bent.</span>
-                      <button className="btn ghost small" onClick={() => undoAway(rn.id)}>Ongedaan maken</button>
+                      <button className="btn ghost small" onClick={() => undoNote(rn.id)}>Ongedaan maken</button>
                     </div>
                   )
                 })()}
@@ -209,15 +232,7 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
             <h2>Niet thuis op {fmtLong(awayDay)}?</h2>
             {(() => {
               const day = data.days.find((x) => x.day === awayDay)
-              const canEat = !!day?.dinner && !day.away && !awayNote(awayDay)
-              const del = deliveryOn(awayDay)
-              const canReceive = !!del && !receiveNote(awayDay)
-              if (!canReceive) return (
-                <>
-                  <p className="muted">Dan gaat het avondeten van die dag van de lijst. Ontbijt en lunch blijven staan.</p>
-                  <button className="btn block" onClick={() => markAway(awayDay, true, false)}>Ja, niet thuis eten</button>
-                </>
-              )
+              const canEat = !!day?.dinner && !isAway(day)
               return (
                 <>
                   <p className="muted">Op deze dag komt je bezorging. Wat klopt er?</p>

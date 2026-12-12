@@ -154,7 +154,7 @@ export default function App() {
   return (
     <>
       <main className="app">
-        {(route === 'menu' || route === 'welcome') && <MenuScreen data={data} isOwner={me.role === 'owner'} />}
+        {(route === 'menu' || route === 'welcome') && <MenuScreen data={data} isOwner={me.role === 'owner'} onChange={reload} />}
         {route === 'shopping' && <Shopping data={data} isOwner={me.role === 'owner'} onChange={reload} />}
         {route === 'messages' && <MessagesScreen messages={inbox.messages} seenAt={inbox.seenAt} markSeen={inbox.markSeen} clear={inbox.clear} />}
         {route === 'household' && <HouseholdScreen data={data} me={me} onChange={reload} />}

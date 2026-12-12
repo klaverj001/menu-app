@@ -17,8 +17,11 @@
 //   notes <hh>                              open notes
 //   reply <note-id> <text>                  mark a note done with a reply
 //   status <hh> <file.json>                 set the banner {state, headline, detail, delivers_on?}
-//   delivery <hh> <file.json>               upsert a delivery by date (see Delivery in src/lib/types.ts)
-//   deliveries <hh>                         upcoming deliveries
+//   delivery <hh> <file.json>               upsert a delivery by date (see Delivery in src/lib/types.ts). Shopping lines are
+//                                           written as with everyone home; a line for dinners carries `days`
+//                                           {"<day>": <part of count for that day's dinner>}; days away come off by themselves
+//   deliveries <hh>                         upcoming deliveries (shopping counts as with everyone home; `away` = days off)
+//   set-days <delivery-id> <file.json>      tag lines with the dinners they are for: {"<item exactly>": {"<day>": n}}
 //   skip-delivery <delivery-id>             mark a delivery that won't happen as skipped (not an ordered one)
 //   import-plan <hh> <file.json>            write a plan: {period_label, starts_on, ends_on, status, notes,
 //                                           days:[{day, week_name, theme, breakfast, lunch, dinner, away}],
@@ -301,6 +304,51 @@ async function toAlt() {
     .filter((d) => d.lacking)
 }
 
+/** "Niet thuis eten" is a switch in the app (set_day_away): the planner writes every list as with everyone home,
+ *  and apply_away takes the parts for days away off the list and the baskets (and puts them back). */
+type ShopLine = { item: string; count: number; full?: number; days?: Record<string, number>; [k: string]: unknown }
+/** Lines as the planner writes them: count = with everyone home (its `full`), no stale `full` kept. */
+function asFull(lines: ShopLine[]): ShopLine[] {
+  return lines.map((l) => {
+    const { full, ...rest } = l
+    return l.days ? { ...rest, count: full ?? l.count, full: full ?? l.count } : rest as ShopLine
+  })
+}
+async function applyAway(deliveryId: string) {
+  await must(db.rpc('apply_away', { p_delivery: deliveryId }))
+}
+/** The household's days away from tomorrow on (the menu's "Niet thuis eten"). */
+async function awayDays(hh: string) {
+  const plans = await must(db.from('plans').select('id').eq('household_id', hh).neq('status', 'archived'))
+  if (!plans.length) return []
+  const rows = await must(db.from('plan_days').select('day').in('plan_id', plans.map((p) => p.id)).eq('away', true)
+    .gte('day', new Date().toLocaleDateString('sv-SE')).order('day'))
+  return [...new Set(rows.map((r) => r.day as string))]
+}
+
+/** Lists the planner hasn't tagged yet (no line says which dinners it is for), so "Niet thuis eten" can't take
+ *  anything off them; and days from today without a dinner (every day gets one, also days away: the switch hides it). */
+async function toTag(ok: string[]) {
+  const today = new Date().toLocaleDateString('sv-SE')
+  const ds = await must(db.from('deliveries').select('id, household_id, delivers_on, covers_from, covers_to, shopping')
+    .in('household_id', ok).gte('delivers_on', today).not('status', 'in', '(ordered,skipped)').not('covers_from', 'is', null).order('delivers_on'))
+  return ds.filter((d) => (d.shopping ?? []).length && !(d.shopping as ShopLine[]).some((l) => l.days))
+}
+async function noDinner(ok: string[]) {
+  const today = new Date().toLocaleDateString('sv-SE')
+  const plans = await must(db.from('plans').select('id, household_id').in('household_id', ok).neq('status', 'archived'))
+  if (!plans.length) return []
+  const days = await must(db.from('plan_days').select('plan_id, day, dinner').in('plan_id', plans.map((p) => p.id)).gte('day', today).order('day'))
+  // Only plans that do have dinners (a household that chose no dinner at all has none on purpose).
+  const withDinner = new Set(days.filter((d) => d.dinner).map((d) => d.plan_id))
+  const out = new Map<string, string[]>()
+  for (const d of days) if (!d.dinner && withDinner.has(d.plan_id)) {
+    const hh = plans.find((p) => p.id === d.plan_id)!.household_id
+    out.set(hh, [...(out.get(hh) ?? []), d.day])
+  }
+  return [...out].map(([household_id, ds]) => ({ household_id, days: ds }))
+}
+
 /** Replaces one store's basket of a delivery and stores its totals (Bonus as on delivery day). */
 async function fillDelivery(id: string, store: 'ah' | 'picnic', lines: Line[]) {
   const d = await must(db.from('deliveries').select('id, status, delivers_on, totals').eq('id', id).single())
@@ -311,7 +359,8 @@ async function fillDelivery(id: string, store: 'ah' | 'picnic', lines: Line[]) {
     const prev = merged.get(pid)
     merged.set(pid, { product_id: pid, count: (prev?.count ?? 0) + l.count, for_item: [prev?.for_item, l.for_item].filter(Boolean).join(' | ') || null })
   }
-  const rows = [...merged.values()].map((l) => ({ delivery_id: id, store, product_id: l.product_id, count: Math.min(l.count, 50), planned: Math.min(l.count, 50), for_item: l.for_item }))
+  const rows = [...merged.values()].map((l) => ({ delivery_id: id, store, product_id: l.product_id, count: Math.min(l.count, 50),
+    planned: Math.min(l.count, 50), full_count: Math.min(l.count, 50), for_item: l.for_item }))
   const products = await must(db.from('products').select('id, price_cents, was_cents, bonus_until, offer').eq('store', store).in('id', rows.map((r) => r.product_id)))
   const unknown = rows.filter((r) => !products.some((p) => p.id === r.product_id)).map((r) => r.product_id)
   if (unknown.length) fail(`not in the ${store} catalogue: ${unknown.join(', ')}`)
@@ -321,7 +370,10 @@ async function fillDelivery(id: string, store: 'ah' | 'picnic', lines: Line[]) {
   const total = rows.reduce((n, r) => n + lineTotal(products.find((p) => p.id === r.product_id)!, r.count, d.delivers_on), 0)
   const totals = { ...(d.totals ?? {}), [store]: { items, total } }
   await must(db.from('deliveries').update({ totals, status: 'filled', updated_at: new Date().toISOString() }).eq('id', id).select('id'))
-  return { ok: true, store, products: rows.length, items, total_cents: total }
+  // Filled as with everyone home (the basket lines' for_item); then the days away come off.
+  await applyAway(id)
+  const after = await must(db.from('deliveries').select('totals').eq('id', id).single())
+  return { ok: true, store, products: rows.length, items, total_cents: total, after_days_away: after.totals?.[store] }
 }
 
 async function main() {
@@ -436,8 +488,10 @@ async function main() {
       if (!d.covers_from || !d.covers_to) fail('delivery refused: covers_from and covers_to (first and last day it buys for) are required')
       const was = await must(db.from('deliveries').select('status').eq('household_id', args[0]).eq('delivers_on', d.delivers_on))
       if (was[0]?.status === 'ordered') fail('delivery refused: the household already ordered this one')
+      if (Array.isArray(d.shopping)) d.shopping = asFull(d.shopping)
       const row = await must(db.from('deliveries').upsert({ ...d, household_id: args[0], updated_at: new Date().toISOString() },
         { onConflict: 'household_id,delivers_on' }).select('id').single())
+      await applyAway(row.id)
       out(row)
       break
     }
@@ -467,9 +521,23 @@ async function main() {
       out({ ok: true })
       break
     }
-    case 'deliveries':
-      out(await must(db.from('deliveries').select('*').eq('household_id', args[0]).gte('delivers_on', new Date(Date.now() - 864e5).toISOString().slice(0, 10)).order('delivers_on')))
+    case 'deliveries': {   // lists as with everyone home (what to copy into a new list); `away` = the days off
+      const ds = await must(db.from('deliveries').select('*').eq('household_id', args[0]).gte('delivers_on', new Date(Date.now() - 864e5).toISOString().slice(0, 10)).order('delivers_on'))
+      out({ away: await awayDays(args[0]), deliveries: ds.map((d) => ({ ...d, shopping: asFull(d.shopping ?? []) })) })
       break
+    }
+    case 'set-days': {   // <delivery id> <file.json> {"<item exactly>": {"<day>": n}}: which dinners a line is for
+      const d = await must(db.from('deliveries').select('shopping, status').eq('id', args[0]).single())
+      if (d.status === 'ordered') fail('this delivery is already ordered')
+      const tags = readJson(args[1]) as Record<string, Record<string, number>>
+      const list = asFull((d.shopping ?? []) as ShopLine[])
+      const unknown = Object.keys(tags).filter((k) => !list.some((l) => l.item === k))
+      const shopping = list.map((l) => (tags[l.item] ? { ...l, days: tags[l.item], full: l.full ?? l.count } : l))
+      await must(db.from('deliveries').update({ shopping, updated_at: new Date().toISOString() }).eq('id', args[0]).select('id'))
+      await applyAway(args[0])
+      out({ ok: true, tagged: Object.keys(tags).length - unknown.length, unknown })
+      break
+    }
     case 'import-plan': {
       const hh = args[0]
       const p = readJson(args[1])
@@ -486,6 +554,9 @@ async function main() {
         else if (!known.has(m.recipe)) bad.push(`${d.day} ${s}: recipe "${m.recipe}" not in the library (import-recipes first)`)
       }
       if (bad.length) fail(`import-plan refused, nothing written:\n${bad.join('\n')}`)
+      // Days away are the household's switch in the menu: kept from the app, never from the file.
+      const away = new Set(await awayDays(hh))
+      for (const d of p.days as Record<string, any>[]) d.away = away.has(d.day)
       const old = await must(db.from('plans').select('id').eq('household_id', hh).eq('starts_on', p.starts_on))
       if (old.length) await must(db.from('plans').delete().in('id', old.map((o) => o.id)).select('id'))
       const plan = await must(db.from('plans').insert({ household_id: hh, period_label: p.period_label, starts_on: p.starts_on,
@@ -548,6 +619,8 @@ async function main() {
         to_review: review.map((r) => ({ id: r.household_id, name: name(r.household_id) })),
         to_alt: (await toAlt()).map((d) => ({ delivery_id: d.id, household_id: d.household_id, name: name(d.household_id), delivers_on: d.delivers_on, lacking: d.lacking })),
         missed: await missedOrders(),
+        no_dinner: (await noDinner(ok)).map((x) => ({ ...x, name: name(x.household_id) })),
+        to_tag: (await toTag(ok)).map((d) => ({ delivery_id: d.id, household_id: d.household_id, name: name(d.household_id), delivers_on: d.delivers_on })),
         first_menu: profiles.filter((p) => p.reviewed_at && !review.some((r) => r.household_id === p.household_id)
           && !plans.some((x) => x.household_id === p.household_id))
           .map((p) => ({ id: p.household_id, name: name(p.household_id) })),
@@ -631,7 +704,7 @@ async function main() {
     case 'fill-picnic': {   // a delivery's Picnic basket straight from its shopping list (no searching: lines are Picnic products)
       const d = await must(db.from('deliveries').select('shopping').eq('id', args[0]).single())
       const known = await must(db.from('products').select('id, name').eq('store', 'picnic'))
-      const lines = (d.shopping as { item: string; count: number; product_id?: string }[]).map((l) => ({
+      const lines = (asFull(d.shopping) as (ShopLine & { product_id?: string })[]).map((l) => ({
         product_id: l.product_id ?? known.find((p) => p.name === l.item)?.id, count: l.count, for_item: l.item,
       }))
       const missing = lines.filter((l) => !l.product_id).map((l) => l.for_item)
