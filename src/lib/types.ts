@@ -8,6 +8,8 @@ export type Household = {
   store: 'ah' | 'picnic' | null
   /** The household's own walking route through its store (section names, lib/aisles); null = the default. */
   aisle_order: string[] | null
+  /** The shops the household visits, for comparing prices and offers (lib/compare); null = not chosen. */
+  shops: string[] | null
 }
 
 export type Member = {

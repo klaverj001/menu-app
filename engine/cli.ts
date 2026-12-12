@@ -50,6 +50,10 @@
 //   delivery-items <delivery-id>            what is in that basket now (count 0 = taken off by the household)
 //   link-picnic <hh> <token-file>           store a Picnic token for a household (engine only)
 //   picnic-token <hh>                       print a household's Picnic token (for the Python cart scripts)
+//   shops [--force]                         comparing shops (no AI): daily price file + offers, comparisons, Monday deals push
+//   folder vomar <slot>                     a Vomar folder (folder-deze-week | folder-volgende-week): page images + text
+//   import-offers <chain> <source> <file>   offers read from a folder: [{title, brand, detail, deal, price_cents, was_cents,
+//                                           valid_from, valid_to}] (replaces that source's offers)
 //   todo                                    one quick check: sends due order reminders (remind), then lists open notes,
 //                                           empty baskets, profiles to read and first menus
 //                                           (nothing_to_do: true = stop; busy: an earlier run still holds the work)
@@ -66,6 +70,7 @@ import { fileURLToPath } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 import * as webpush from 'web-push'
 import { lineTotal } from '../src/lib/deals.ts'
+import { CHAINS, PLANNER_TMP, saveOffers, shopsTick, vomarFolder, vomarToRead, type Chain } from './shops.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -630,6 +635,28 @@ async function main() {
       out(await push(hh, title, body, { tag: flag('tag'), url: flag('url'), urgent: args.includes('--urgent') }))
       break
     }
+    case 'shops': {   // the watcher, every minute: prices, offers, comparisons and the weekly deals notification, when due
+      out(await shopsTick(db, push, args.includes('--force')))
+      break
+    }
+    case 'folder': {   // folder vomar <folder-deze-week|folder-volgende-week>: its pages as images + printed text
+      if (args[0] !== 'vomar' || !args[1]) fail('usage: folder vomar <folder-deze-week|folder-volgende-week>')
+      out(await vomarFolder(args[1]))
+      break
+    }
+    case 'import-offers': {   // import-offers <chain> <source> <file.json>: offers read from a folder (replaces that folder's)
+      const [chain, source, file] = args
+      if (!CHAINS.includes(chain as Chain) || !source || !file) fail('usage: import-offers <chain> <source> <file.json>')
+      const list = readJson(file) as Record<string, unknown>[]
+      const bad = list.filter((o) => !o.title || !/^\d{4}-\d{2}-\d{2}$/.test(String(o.valid_from)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(o.valid_to)))
+      if (bad.length) fail(`import-offers refused, nothing written: ${bad.length} offers without title or valid_from/valid_to (YYYY-MM-DD)`)
+      const keep = ['title', 'brand', 'detail', 'deal', 'price_cents', 'was_cents', 'valid_from', 'valid_to', 'link', 'image']
+      await saveOffers(db, chain as Chain, source, list.map((o) => Object.fromEntries(keep.filter((k) => o[k] != null).map((k) => [k, o[k]]))) as never)
+      // The folder's page images are no longer needed.
+      if (source.startsWith('vomar:')) rmSync(join(PLANNER_TMP, 'folders', `vomar-${source.slice(6)}`), { recursive: true, force: true })
+      out({ ok: true, chain, source, offers: list.length })
+      break
+    }
     case 'todo': {   // the app check's first (and usually only) call: is there anything for the AI to do?
       const ok = await approved()
       const hs = await must(db.from('households').select('id, name').in('id', ok))
@@ -646,6 +673,8 @@ async function main() {
         missed: await missedOrders(),
         no_dinner: (await noDinner(ok)).map((x) => ({ ...x, name: name(x.household_id) })),
         to_tag: (await toTag(ok)).map((d) => ({ delivery_id: d.id, household_id: d.household_id, name: name(d.household_id), delivers_on: d.delivers_on })),
+        // Vomar folders the shops job found and nobody has read yet (no AI needed for the other shops).
+        folders: vomarToRead(),
         first_menu: profiles.filter((p) => p.reviewed_at && !review.some((r) => r.household_id === p.household_id)
           && !plans.some((x) => x.household_id === p.household_id))
           .map((p) => ({ id: p.household_id, name: name(p.household_id) })),

@@ -535,3 +535,24 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 
 /* "Iets extra?" on a day: guests and one-off drinks and snacks */
 .extra-strip { width: 100%; border: 0; font: inherit; text-align: left; cursor: pointer; min-height: 56px; font-weight: 500; background: var(--green-50); color: var(--green-900); }
+
+/* Comparing shops and folders */
+.shop-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.shop-links .list-row { min-height: 64px; }
+.compare-row + .compare-row { border-top: 1px solid var(--line); }
+.compare-row > .list-row { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; border-bottom: 0; }
+.compare-row .price { text-align: right; flex: none; }
+.compare-all { display: grid; gap: 6px; padding: 0 16px 12px; }
+.compare-all a { color: inherit; text-decoration: none; gap: 8px; }
+.folder-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.folder-tile { display: grid; gap: 2px; padding: 16px; text-decoration: none; color: inherit; border-left: 4px solid var(--line); }
+.folder-tile.shop-ah { border-left-color: #00a0e2; }
+.folder-tile.shop-dekamarkt { border-left-color: #e30613; }
+.folder-tile.shop-vomar { border-left-color: #f39200; }
+.folder-tile.shop-aldi { border-left-color: #00205b; }
+.folder-tile.shop-lidl { border-left-color: #ffd500; }
+.deal-group + .deal-group { border-top: 1px solid var(--line); }
+.deal-for { padding: 10px 16px 0; }
+.deal-row { color: inherit; text-decoration: none; border-bottom: 0; }
+.deal-row img, .deal-row .noimg { width: 48px; height: 48px; object-fit: contain; flex: none; border-radius: 8px; background: #fff; }
+.deal-row .price { text-align: right; flex: none; }

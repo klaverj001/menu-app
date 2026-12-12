@@ -11,11 +11,13 @@ import HouseholdScreen from './screens/Household'
 import ProfileWizard from './components/ProfileWizard'
 import MessagesScreen from './screens/Messages'
 import Supplies from './screens/Supplies'
+import Compare from './screens/Compare'
+import Folders from './screens/Folders'
 import { useMessages } from './lib/messages'
 import { BagIcon, BellIcon, MenuIcon, PeopleIcon } from './components/Icons'
 
-type Route = 'menu' | 'shopping' | 'household' | 'messages' | 'profile' | 'welcome' | 'supplies'
-const routes: Route[] = ['menu', 'shopping', 'household', 'messages', 'profile', 'welcome', 'supplies']
+type Route = 'menu' | 'shopping' | 'household' | 'messages' | 'profile' | 'welcome' | 'supplies' | 'compare' | 'folders'
+const routes: Route[] = ['menu', 'shopping', 'household', 'messages', 'profile', 'welcome', 'supplies', 'compare', 'folders']
 
 function readRoute(): Route {
   const r = location.hash.replace(/^#\/?/, '').split('?')[0]
@@ -157,13 +159,15 @@ export default function App() {
       <main className="app">
         {(route === 'menu' || route === 'welcome') && <MenuScreen data={data} isOwner={me.role === 'owner'} onChange={reload} />}
         {route === 'supplies' && <Supplies data={data} />}
+        {route === 'compare' && <Compare data={data} onChange={reload} />}
+        {route === 'folders' && <Folders data={data} onChange={reload} />}
         {route === 'shopping' && <Shopping data={data} isOwner={me.role === 'owner'} onChange={reload} />}
         {route === 'messages' && <MessagesScreen messages={inbox.messages} seenAt={inbox.seenAt} markSeen={inbox.markSeen} clear={inbox.clear} />}
         {route === 'household' && <HouseholdScreen data={data} me={me} onChange={reload} />}
       </main>
       <nav className="tabs" aria-label="Hoofdmenu" style={{ gridTemplateColumns: `repeat(${TABS.length}, 1fr)` }}>
         {TABS.map(({ route: r, label, Icon }) => {
-          const active = route === r || (r === 'menu' && route === 'welcome') || (r === 'shopping' && route === 'supplies')
+          const active = route === r || (r === 'menu' && route === 'welcome') || (r === 'shopping' && ['supplies', 'compare', 'folders'].includes(route))
           return (
             <a key={r} href={`#/${r}`} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}>
               <span className="pillbg"><Icon active={active} />

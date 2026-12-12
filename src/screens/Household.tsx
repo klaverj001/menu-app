@@ -7,6 +7,7 @@ import { disablePush, enablePush, pushState, type PushState, quietNight, setQuie
 import ProfileCard from '../components/ProfileCard'
 import { useStoreChoice } from '../components/useStoreChoice'
 import Admin from '../components/Admin'
+import ShopPicker from '../components/ShopPicker'
 import { picnic } from '../lib/picnic'
 import { PlusIcon } from '../components/Icons'
 import { Field, Sheet, Toast, type ToastMsg } from '../components/ui'
@@ -136,6 +137,10 @@ function Groceries({ data, isOwner, onChange, toast }: { data: HouseholdData; is
         </div>
       )}
       {linkSheet}
+      <div className="list-row"><span className="grow">Waar komen jullie nog meer?<br /><span className="small muted">Voor het vergelijken van prijzen en de aanbiedingen</span></span></div>
+      <div style={{ padding: '0 16px 8px' }}>
+        <ShopPicker householdId={data.household.id} shops={data.household.shops} onChange={onChange} onError={(text) => toast({ text })} />
+      </div>
       <div style={{ height: 8 }} />
     </section>
   )

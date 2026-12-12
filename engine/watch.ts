@@ -52,8 +52,8 @@ async function recovered(kind: string, text: string) {
   note(kind, true, text)
 }
 
-function engine(cmd: string): any {
-  const r = spawnSync(process.execPath, [CLI, cmd], { encoding: 'utf8', timeout: 60_000 })
+function engine(cmd: string, timeout = 60_000): any {
+  const r = spawnSync(process.execPath, [CLI, cmd], { encoding: 'utf8', timeout })
   if (r.status !== 0) throw new Error(`${cmd}: exit ${r.status} ${r.signal ?? ''} ${r.error?.message ?? ''} ${(r.stderr || r.stdout || '').trim().slice(0, 300)}`)
   return r.stdout.trim() ? JSON.parse(r.stdout) : null
 }
@@ -99,11 +99,30 @@ function runClaude(todo: unknown): Promise<void> {
 
 // Day and night: someone who fills in their profile at midnight sees it handled. Phones set to "Stil 's nachts" get
 // the notifications at 07:00 (cli.ts push / flushHeld).
+// Comparing shops (no AI, engine/shops.ts): prices, offers, comparisons and the Monday deals notification, each when
+// due. Every other tick (a minute); a failure is logged, and a heads-up when it keeps failing.
+let shopsTurn = 0, shopsFailures = 0
+async function shops() {
+  if (shopsTurn++ % 2) return
+  try {
+    const r = engine('shops', 300_000)
+    if (r?.did?.length) log(`shops: ${r.did.join('; ')}`)
+    if (r?.errors?.length) {
+      log(`shops errors: ${r.errors.join('; ')}`)
+      if (++shopsFailures === 30) await alert('shops', `Comparing shops keeps failing: ${r.errors.join('; ').slice(0, 500)}`)
+    } else if (shopsFailures) { shopsFailures = 0; await recovered('shops', 'Comparing shops works again.') }
+  } catch (e) {
+    log(`shops error: ${(e as Error).message}`)
+    if (++shopsFailures === 30) await alert('shops', `Comparing shops keeps failing: ${(e as Error).message.slice(0, 500)}`)
+  }
+}
+
 async function tick() {
+  await shops()
   const todo = engine('todo')
   if (todo?.reminded) log(`order reminders sent: ${todo.reminded}`)
   if (!todo || todo.nothing_to_do) return
-  const what = ['notes', 'missed', 'no_dinner', 'to_fill', 'to_tag', 'to_alt', 'to_review', 'first_menu'].filter((k) => todo[k]?.length).map((k) => `${k} ${todo[k].length}`).join(', ')
+  const what = ['notes', 'missed', 'no_dinner', 'to_fill', 'to_tag', 'to_alt', 'to_review', 'first_menu', 'folders'].filter((k) => todo[k]?.length).map((k) => `${k} ${todo[k].length}`).join(', ')
   log(`work: ${what}`)
   try { await runClaude(todo) } finally { engine('done') }
 }
