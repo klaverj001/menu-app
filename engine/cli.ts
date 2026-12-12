@@ -555,6 +555,8 @@ async function main() {
       const reminded = await remindDue()
       await flushHeld()
       const nothing = Object.values(todo).every((l) => !l.length)
+      // `todo --peek`: only look (by hand); it takes no lock, so the watcher still picks the work up.
+      if (args.includes('--peek')) { out({ reminded, ...todo, nothing_to_do: nothing, peek: true }); break }
       // The app check runs every 10 minutes: an earlier run that is still working owns the work.
       const lock = join(here, '.app-check.lock')
       const since = existsSync(lock) ? Number(readFileSync(lock, 'utf8')) || 0 : 0
