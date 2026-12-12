@@ -60,7 +60,7 @@ export type ShoppingItem = {
   alt2?: string       // a second one, for when the first isn't there either
   missing?: boolean   // the store didn't have it: the alternative is what goes in the cart
   full?: number       // the count with everyone home; `count` is that minus the parts for days away
-  days?: Record<string, number>   // the part of full for each day's dinner ("Niet thuis eten" takes it off)
+  days?: Record<string, number>   // the part of full for each day's dinner, may be a fraction (a shared jar); away = off, rounded up
 }
 
 export type Delivery = {

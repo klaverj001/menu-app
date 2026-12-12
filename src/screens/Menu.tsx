@@ -93,7 +93,7 @@ export default function MenuScreen({ data, isOwner, onChange }: { data: Househol
     const del = data.deliveries.find((x) => x.status === 'ordered' && x.covers_from && x.covers_to && x.covers_from <= day && x.covers_to >= day)
     if (!del) return []
     return del.shopping.filter((l) => l.days?.[day]).map((l) => {
-      const need = (l.full ?? l.count) - Object.entries(l.days!).reduce((n, [k, v]) => n + (awaySet.has(k) ? v : 0), 0)
+      const need = Math.ceil((l.full ?? l.count) - Object.entries(l.days!).reduce((n, [k, v]) => n + (awaySet.has(k) ? v : 0), 0) - 1e-9)
       return { item: l.item, n: need - l.count }
     }).filter((x) => x.n > 0)
   }
