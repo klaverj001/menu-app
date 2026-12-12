@@ -4,7 +4,7 @@
 import { supabase } from './supabase'
 import { addDays, todayISO } from './dates'
 
-export const KINDS = ['Wassen', 'Afwas', 'Schoonmaak', 'Badkamer', 'Papier', 'Koffie en thee', 'Overig'] as const
+export const KINDS = ['Wassen', 'Afwas', 'Schoonmaak', 'Badkamer', 'Papier', 'Koffie en thee', 'Drinken', 'Snacks', 'Overig'] as const
 export type Kind = (typeof KINDS)[number]
 
 export type Supply = {
@@ -17,8 +17,6 @@ export type SupplyProduct = {
   bonus: string | null; bonus_until: string | null; image: string | null
 }
 const PRODUCT_COLS = 'id, name, brand, unit, price_cents, bonus, bonus_until, image'
-/** Where AH keeps these things. */
-const CATS = ['Drogisterij', 'Huishouden', 'Koffie, thee', 'Gezondheid en sport', 'Baby en kind', 'Huisdier', 'Koken, tafelen, vrije tijd']
 
 /** A starting list: name, a plain AH product to start with (changeable per product), how many days it lasts two. */
 export const STARTER: { kind: Kind; name: string; ah: string; days: number }[] = [
@@ -61,11 +59,11 @@ export async function loadProducts(ids: string[]) {
   if (error) throw error
   return new Map((data as SupplyProduct[]).map((p) => [p.id, p]))
 }
-/** AH products for household use matching the words typed. */
+/** AH products matching every word typed (the whole range: cleaning, drugstore, drinks, snacks...). */
 export async function searchProducts(q: string) {
-  let query = supabase.from('products').select(PRODUCT_COLS).eq('store', 'ah').in('category', CATS)
+  let query = supabase.from('products').select(PRODUCT_COLS).eq('store', 'ah')
   for (const w of q.trim().split(/\s+/).filter(Boolean)) query = query.ilike('name', `%${w}%`)
-  const { data, error } = await query.order('price_cents', { ascending: true, nullsFirst: false }).limit(25)
+  const { data, error } = await query.order('price_cents', { ascending: true, nullsFirst: false }).limit(40)
   if (error) throw error
   return data as SupplyProduct[]
 }

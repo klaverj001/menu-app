@@ -55,7 +55,7 @@ export default function Supplies({ data }: { data: HouseholdData }) {
         <h1>Huishouden &amp; drogisterij</h1>
         <a className="btn ghost small" href="#/shopping">Terug</a>
       </header>
-      <p className="muted">Wat je in huis gebruikt naast het eten. Elk product komt vanzelf op je boodschappen als het bijna op is. Eerder op? Tik <b>Op!</b></p>
+      <p className="muted">Wat je in huis gebruikt naast de maaltijden: schoonmaak, drogisterij, drinken en snacks. Elk product komt vanzelf op je boodschappen als het bijna op is. Eerder op? Tik <b>Op!</b></p>
 
       {list && !list.length && (
         <div className="card empty">
@@ -199,7 +199,7 @@ function EditSheet({ supply, product, members, people, onClose, onSave, onRemove
             </div>
           ) : (
             <>
-              <input type="text" enterKeyHint="search" placeholder="Zoek bij AH, bijv. ariel pods" value={q} onChange={(e) => setQ(e.target.value)} />
+              <input type="text" enterKeyHint="search" placeholder="Zoek bij AH, bijv. ariel pods of cola zero" value={q} onChange={(e) => setQ(e.target.value)} />
               {found && (found.length ? (
                 <div className="pick-list">
                   {found.map((p) => (

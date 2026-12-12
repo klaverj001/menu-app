@@ -19,7 +19,7 @@ export default function Shopping({ data, isOwner, onChange }: { data: HouseholdD
       top={<>
         <StoreSwitch householdId={id} store={store} picnicLinked={picnic_linked} isOwner={isOwner} onChange={onChange} />
         <a className="card list-row supplies-link" href="#/supplies">
-          <span className="grow"><b>Huishouden &amp; drogisterij</b><br /><span className="small muted">Wasmiddel, shampoo, wc-papier: komt vanzelf mee als het bijna op is</span></span>
+          <span className="grow"><b>Huishouden &amp; drogisterij</b><br /><span className="small muted">Wasmiddel, shampoo, drinken, snacks: komt vanzelf mee als het bijna op is</span></span>
           <ChevronIcon />
         </a>
       </>}
