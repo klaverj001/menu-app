@@ -20,7 +20,8 @@
 //   delivery <hh> <file.json>               upsert a delivery by date (see Delivery in src/lib/types.ts). Shopping lines are
 //                                           written as with everyone home; a line for dinners carries `days`
 //                                           {"<day>": <part of count for that day's dinner>}; days away come off by themselves
-//   deliveries <hh>                         upcoming deliveries (shopping counts as with everyone home; `away` = days off)
+//   deliveries <hh>                         upcoming deliveries (shopping counts as with everyone home, no guests; `away` = days off,
+//                                           `guests` = {day: n} extra people for that dinner, added by the app)
 //   set-days <delivery-id> <file.json>      tag lines with the dinners they are for: {"<item exactly>": {"<day>": n}}
 //   skip-delivery <delivery-id>             mark a delivery that won't happen as skipped (not an ordered one)
 //   import-plan <hh> <file.json>            write a plan: {period_label, starts_on, ends_on, status, notes,
@@ -322,6 +323,14 @@ async function syncSupplies(hh: string) {
 async function applyAway(deliveryId: string) {
   await must(db.rpc('apply_away', { p_delivery: deliveryId }))
 }
+/** Guests for dinner per day from today (the menu's "Iets extra?"): apply_away scales that dinner's lines by them. */
+async function guestDays(hh: string): Promise<Record<string, number>> {
+  const plans = await must(db.from('plans').select('id').eq('household_id', hh).neq('status', 'archived'))
+  if (!plans.length) return {}
+  const rows = await must(db.from('plan_days').select('day, guests').in('plan_id', plans.map((p) => p.id)).gt('guests', 0)
+    .gte('day', new Date().toLocaleDateString('sv-SE')))
+  return Object.fromEntries(rows.map((r) => [r.day as string, r.guests as number]))
+}
 /** The household's days away from tomorrow on (the menu's "Niet thuis eten"). */
 async function awayDays(hh: string) {
   const plans = await must(db.from('plans').select('id').eq('household_id', hh).neq('status', 'archived'))
@@ -538,7 +547,7 @@ async function main() {
     case 'deliveries': {   // lists as with everyone home (what to copy into a new list); `away` = the days off
       const ds = await must(db.from('deliveries').select('*').eq('household_id', args[0]).gte('delivers_on', new Date(Date.now() - 864e5).toISOString().slice(0, 10)).order('delivers_on'))
       // Without the household's supplies (Voorraad): those are the app's, the planner leaves them alone.
-      out({ away: await awayDays(args[0]), deliveries: ds.map((d) => ({ ...d, shopping: asFull((d.shopping ?? []).filter((l: ShopLine) => !isSupply(l))) })) })
+      out({ away: await awayDays(args[0]), guests: await guestDays(args[0]), deliveries: ds.map((d) => ({ ...d, shopping: asFull((d.shopping ?? []).filter((l: ShopLine) => !isSupply(l))) })) })
       break
     }
     case 'set-days': {   // <delivery id> <file.json> {"<item exactly>": {"<day>": n}}: which dinners a line is for
@@ -571,7 +580,8 @@ async function main() {
       if (bad.length) fail(`import-plan refused, nothing written:\n${bad.join('\n')}`)
       // Days away are the household's switch in the menu: kept from the app, never from the file.
       const away = new Set(await awayDays(hh))
-      for (const d of p.days as Record<string, any>[]) d.away = away.has(d.day)
+      const guests = await guestDays(hh)
+      for (const d of p.days as Record<string, any>[]) { d.away = away.has(d.day); d.guests = guests[d.day] ?? 0 }
       const old = await must(db.from('plans').select('id').eq('household_id', hh).eq('starts_on', p.starts_on))
       if (old.length) await must(db.from('plans').delete().in('id', old.map((o) => o.id)).select('id'))
       const plan = await must(db.from('plans').insert({ household_id: hh, period_label: p.period_label, starts_on: p.starts_on,

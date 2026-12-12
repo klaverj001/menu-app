@@ -11,6 +11,7 @@ import InstallHint from '../components/InstallHint'
 import SwapSheet, { type SwapTarget } from '../components/SwapSheet'
 import NewMenu, { NewMenuBanner } from '../components/NewMenu'
 import DayWishes from '../components/DayWishes'
+import ExtraSheet from '../components/ExtraSheet'
 import { KIND } from '../lib/meals'
 import { BagIcon, ClockIcon, FlameIcon, SwapIcon } from '../components/Icons'
 import { Photo, Sheet, Toast, type ToastMsg } from '../components/ui'
@@ -18,7 +19,8 @@ import { Photo, Sheet, Toast, type ToastMsg } from '../components/ui'
 type Slot = SwapTarget['slot']
 
 export default function MenuScreen({ data, isOwner, onChange }: { data: HouseholdData; isOwner: boolean; onChange: () => void }) {
-  const [open, setOpen] = useState<Meal | null>(null)
+  const [open, setOpen] = useState<{ meal: Meal; guests: number } | null>(null)
+  const [extraDay, setExtraDay] = useState<string | null>(null)
   const [swap, setSwap] = useState<SwapTarget | null>(null)
   const [awayDay, setAwayDay] = useState<string | null>(null)
   const [showPast, setShowPast] = useState(false)
@@ -88,12 +90,14 @@ export default function MenuScreen({ data, isOwner, onChange }: { data: Househol
     setEatOut(eatPossible); setNoReceive(true); setAwayDay(day)
   }
 
-  /** Home after all on a day whose groceries were already ordered without that dinner: what is still to buy. */
+  /** Home after all, or guests added, on a day whose groceries were already ordered: what is still to buy. */
+  const guestsOn = new Map(data.days.map((d) => [d.day, d.guests ?? 0]))
   function toBuy(day: string) {
     const del = data.deliveries.find((x) => x.status === 'ordered' && x.covers_from && x.covers_to && x.covers_from <= day && x.covers_to >= day)
     if (!del) return []
     return del.shopping.filter((l) => l.days?.[day]).map((l) => {
-      const need = Math.ceil((l.full ?? l.count) - Object.entries(l.days!).reduce((n, [k, v]) => n + (awaySet.has(k) ? v : 0), 0) - 1e-9)
+      const need = Math.ceil((l.full ?? l.count) + Object.entries(l.days!).reduce((n, [k, v]) =>
+        n + (awaySet.has(k) ? -v : v * (guestsOn.get(k) ?? 0) / data.people), 0) - 1e-6)
       return { item: l.item, n: need - l.count }
     }).filter((x) => x.n > 0)
   }
@@ -108,7 +112,8 @@ export default function MenuScreen({ data, isOwner, onChange }: { data: Househol
 
   // Swapping only while that day's groceries can still change: not once they are ordered.
   const ordered = (day: string) => data.deliveries.some((x) => x.status === 'ordered' && x.covers_from && x.covers_to && x.covers_from <= day && x.covers_to >= day)
-  const cardProps = { today, recipe, ordered, onOpen: setOpen, onSwap: setSwap }
+  const cardProps = { today, recipe, ordered, onSwap: setSwap }
+  const extrasOn = (day: string) => data.extras.filter((x) => x.once_for === day)
   // Each coming delivery is shown above the first day it buys for, so it is clear which meals it covers.
   const deliveryFrom = (day: string) => data.deliveries.find((x) => x.status !== 'skipped' && x.delivers_on >= today
     && (x.covers_from ?? x.delivers_on) === day)
@@ -177,8 +182,13 @@ export default function MenuScreen({ data, isOwner, onChange }: { data: Househol
               <div id={`d-${d.day}`} className={`day ${d.day < today ? 'past' : ''}`}>
                 <div className="day-head">
                   <h2>{fmtRelative(d.day)}</h2>
-                  {d.day >= today && ((!away && d.dinner) || (deliveryOn(d.day) && !receiveNote(d.day))) &&
-                    <button className="btn ghost small" onClick={() => askAway(d.day, !away && !!d.dinner)}>Niet thuis?</button>}
+                  {d.day >= today && (
+                    <span className="row" style={{ gap: 4 }}>
+                      <button className="btn ghost small" onClick={() => setExtraDay(d.day)}>Iets extra?</button>
+                      {((!away && d.dinner) || (deliveryOn(d.day) && !receiveNote(d.day))) &&
+                        <button className="btn ghost small" onClick={() => askAway(d.day, !away && !!d.dinner)}>Niet thuis?</button>}
+                    </span>
+                  )}
                 </div>
                 <DayWishes day={d.day} notes={data.notes} toast={setToast} />
                 {away
@@ -188,14 +198,26 @@ export default function MenuScreen({ data, isOwner, onChange }: { data: Househol
                         <span>Niet thuis eten</span>
                         {d.day >= today && <button className="btn ghost small" onClick={() => setAway(d.day, false)}>Toch thuis</button>}
                       </div>
-                      {d.dinner && <div className="away-dish"><MealCard d={d} slot="dinner" {...cardProps} /></div>}
+                      {d.dinner && <div className="away-dish"><MealCard d={d} slot="dinner" {...cardProps} onOpen={(m) => setOpen({ meal: m, guests: 0 })} /></div>}
                     </>
                   )
-                  : <MealCard d={d} slot="dinner" {...cardProps} />}
+                  : <MealCard d={d} slot="dinner" {...cardProps} onOpen={(m) => setOpen({ meal: m, guests: d.guests ?? 0 })} />}
+                {(() => {
+                  const ex = extrasOn(d.day)
+                  const g = away ? 0 : d.guests ?? 0
+                  if (!g && !ex.length) return null
+                  return (
+                    <button className="away-strip extra-strip" onClick={() => d.day >= today && setExtraDay(d.day)}>
+                      <span>{[g > 0 && `Met ${g} ${g === 1 ? 'gast' : 'gasten'} (avondeten voor ${data.people + g})`,
+                        ex.length > 0 && `Extra: ${ex.map((x) => (x.count > 1 ? `${x.count}× ${x.name}` : x.name)).join(', ')}`].filter(Boolean).join(' · ')}</span>
+                      {d.day >= today && <span className="btn ghost small">Aanpassen</span>}
+                    </button>
+                  )
+                })()}
                 {buy.length > 0 && (
                   <div className="banner" role="status">
                     <span className="headline">Niet in je bestelling</span>
-                    <p>Die was al besteld toen je hier niet thuis stond. Koop zelf: {buy.map((b) => (b.n > 1 ? `${b.n}× ${b.item}` : b.item)).join(', ')}.</p>
+                    <p>Die was al besteld{d.guests && !away ? ' voor jullie alleen' : ' toen je hier niet thuis stond'}. Koop zelf: {buy.map((b) => (b.n > 1 ? `${b.n}× ${b.item}` : b.item)).join(', ')}.</p>
                   </div>
                 )}
                 {(() => {
@@ -209,8 +231,8 @@ export default function MenuScreen({ data, isOwner, onChange }: { data: Househol
                 })()}
                 {(d.breakfast || d.lunch) && (
                   <div className="halves">
-                    <MealCard d={d} slot="breakfast" half {...cardProps} />
-                    <MealCard d={d} slot="lunch" half {...cardProps} />
+                    <MealCard d={d} slot="breakfast" half {...cardProps} onOpen={(m) => setOpen({ meal: m, guests: 0 })} />
+                    <MealCard d={d} slot="lunch" half {...cardProps} onOpen={(m) => setOpen({ meal: m, guests: 0 })} />
                   </div>
                 )}
               </div>
@@ -252,7 +274,12 @@ export default function MenuScreen({ data, isOwner, onChange }: { data: Househol
       )}
       {swap && <SwapSheet householdId={data.household.id} target={swap} onClose={() => setSwap(null)} onSwapped={(title, undo) => setToast({ text: `Veranderd in ${title}`, undo })}
         onWished={() => setToast({ text: 'Wens doorgegeven aan de planner' })} />}
-      {open && <RecipeSheet meal={open} recipe={recipe(open)} onClose={() => setOpen(null)} />}
+      {open && <RecipeSheet meal={open.meal} recipe={recipe(open.meal)} guests={open.guests} onClose={() => setOpen(null)} />}
+      {extraDay && (() => {
+        const day = data.days.find((x) => x.day === extraDay)
+        return day && <ExtraSheet data={data} day={{ ...day, away: isAway(day) }} ordered={ordered(extraDay)} onClose={() => setExtraDay(null)}
+          toast={(text) => setToast({ text })} onChange={onChange} />
+      })()}
       <Toast msg={toast} onDone={clearToast} />
     </>
   )

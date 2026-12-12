@@ -10,6 +10,8 @@ export type Kind = (typeof KINDS)[number]
 export type Supply = {
   id: string; household_id: string; name: string; kind: Kind; owner: string | null; ah_id: string | null
   count: number; every_days: number; next_due: string; on_delivery: string | null
+  /** A one-off for that day ("Iets extra?"), not a product with a rhythm; once_after: a delivery after it is fine. */
+  once_for: string | null; once_after: boolean; done: boolean
 }
 
 export type SupplyProduct = {
@@ -49,7 +51,7 @@ export function suggestDays(daysForTwo: number, people: number) {
 }
 
 export async function loadSupplies(householdId: string) {
-  const { data, error } = await supabase.from('supplies').select('*').eq('household_id', householdId).order('name')
+  const { data, error } = await supabase.from('supplies').select('*').eq('household_id', householdId).is('once_for', null).order('name')
   if (error) throw error
   return data as Supply[]
 }

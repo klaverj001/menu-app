@@ -152,6 +152,7 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange,
                           {asked.includes(it.item) ? <span className="alt wait">De planner zoekt iets anders…</span>
                             : it.alt ? <span className="alt">{it.alt}</span> : null}
                         </> : it.item}
+                        {it.extra_for && <span className="small muted"> · extra voor {fmtShort(it.extra_for)}</span>}
                       </span>
                     </label>
                     {!it.checked && (

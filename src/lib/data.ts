@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import type { Delivery, Household, Member, Note, Plan, PlanDay, Recipe, Status } from './types'
+import type { Supply } from './supplies'
 import { addDays, todayISO } from './dates'
 
 export type HouseholdData = {
@@ -17,6 +18,8 @@ export type HouseholdData = {
   /** How many people the household is: people without an account in the profile, plus every account that isn't one
    *  of them (a shared account like "Cor en Carla" is the people it names). */
   people: number
+  /** One-off drinks and snacks for a day ("Iets extra?"), from today on, not yet ordered. */
+  extras: Supply[]
 }
 
 /** Everything the app shows for one household, kept fresh with realtime updates. */
@@ -27,7 +30,7 @@ export function useHouseholdData(householdId: string | null) {
   const load = useCallback(async () => {
     if (!householdId) return
     const since = addDays(todayISO(), -7)
-    const [h, m, s, p, d, n, pr, pg] = await Promise.all([
+    const [h, m, s, p, d, n, pr, pg, ex] = await Promise.all([
       supabase.from('households').select('*').eq('id', householdId).single(),
       supabase.from('household_members').select('*').eq('household_id', householdId),
       supabase.from('household_status').select('*').eq('household_id', householdId).maybeSingle(),
@@ -36,6 +39,8 @@ export function useHouseholdData(householdId: string | null) {
       supabase.from('notes').select('*').eq('household_id', householdId).order('created_at', { ascending: false }).limit(50),
       supabase.from('profiles').select('reviewed_at, people:answers->people').eq('household_id', householdId).maybeSingle(),
       supabase.rpc('profile_progress', { p_household: householdId }),
+      supabase.from('supplies').select('*').eq('household_id', householdId).not('once_for', 'is', null).eq('done', false)
+        .gte('once_for', todayISO()).order('created_at'),
     ])
     const firstError = [h, m, s, p, d, n].find((r) => r.error)?.error
     if (firstError) { setError(firstError.message); return }
@@ -72,6 +77,7 @@ export function useHouseholdData(householdId: string | null) {
       notes: (n.data ?? []) as Note[],
       profilePending,
       people: Math.max(extra.length + accounts, 1),
+      extras: (ex.data ?? []) as Supply[],
     })
   }, [householdId])
 
@@ -86,6 +92,7 @@ export function useHouseholdData(householdId: string | null) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'deliveries', filter }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plans', filter }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'supplies', filter }, load)
       .subscribe()
     const onVisible = () => { if (document.visibilityState === 'visible') load() }
     document.addEventListener('visibilitychange', onVisible)

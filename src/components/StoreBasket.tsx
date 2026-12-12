@@ -34,6 +34,8 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
   const day = delivery.delivers_on
   const ordered = delivery.status === 'ordered'
   const name = STORE_NAME[store]
+  // One-off drinks and snacks for a day ("Iets extra?" in the menu): their own heading per day.
+  const extraFor = new Map(delivery.shopping.filter((l) => l.supply && l.extra_for).map((l) => [l.supply!, l.extra_for!]))
   // Bestellen went out on this phone and nobody said yet whether the order went through.
   const sentKey = `sent-${id}-${store}`
   const [sent, setSentState] = useState(() => localStorage.getItem(sentKey) === '1')
@@ -172,14 +174,22 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
           {kept.filter((l) => !l.supply_id).map((l) => <ProductRow key={l.product.id} l={l} day={day} onChange={(n) => change(l, n)} />)}
         </div>
       </section>
-      {kept.some((l) => l.supply_id) && (
+      {kept.some((l) => l.supply_id && !extraFor.has(l.supply_id)) && (
         <section className="card flush">
           <div className="list-head"><h3>Huishouden &amp; drogisterij</h3><a className="small" href="#/supplies">Aanpassen</a></div>
           <div className="basket">
-            {kept.filter((l) => l.supply_id).map((l) => <ProductRow key={l.product.id} l={l} day={day} onChange={(n) => change(l, n)} />)}
+            {kept.filter((l) => l.supply_id && !extraFor.has(l.supply_id)).map((l) => <ProductRow key={l.product.id} l={l} day={day} onChange={(n) => change(l, n)} />)}
           </div>
         </section>
       )}
+      {[...new Set(extraFor.values())].sort().map((date) => kept.some((l) => l.supply_id && extraFor.get(l.supply_id) === date) && (
+        <section key={date} className="card flush">
+          <div className="list-head"><h3>Extra voor {fmtShort(date)}</h3><a className="small" href={`#/menu`}>Aanpassen</a></div>
+          <div className="basket">
+            {kept.filter((l) => l.supply_id && extraFor.get(l.supply_id) === date).map((l) => <ProductRow key={l.product.id} l={l} day={day} onChange={(n) => change(l, n)} />)}
+          </div>
+        </section>
+      ))}
       {removed.length > 0 && (
         <section className="card flush">
           <div className="list-head"><h3>Van de lijst gehaald</h3></div>

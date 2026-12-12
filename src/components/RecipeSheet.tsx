@@ -2,8 +2,12 @@ import type { Meal, Recipe } from '../lib/types'
 import { photoUrl } from '../lib/supabase'
 import { ClockIcon, FlameIcon, PeopleSmallIcon } from './Icons'
 import { Sheet } from './ui'
+import { scaleIngredient } from '../lib/extras'
 
-export default function RecipeSheet({ meal, recipe, onClose }: { meal: Meal; recipe?: Recipe; onClose: () => void }) {
+/** guests: extra people for this dinner; the amounts grow by their portions (the recipe's portions + guests). */
+export default function RecipeSheet({ meal, recipe, guests = 0, onClose }: { meal: Meal; recipe?: Recipe; guests?: number; onClose: () => void }) {
+  const portions = Number(recipe?.serves?.match(/\d+/)?.[0]) || 0
+  const factor = guests && portions && !meal.again ? (portions + guests) / portions : 1
   const img = photoUrl(recipe?.photo_path)
   const time = meal.time ?? recipe?.time_label
   return (
@@ -18,9 +22,10 @@ export default function RecipeSheet({ meal, recipe, onClose }: { meal: Meal; rec
           {recipe?.kcal && <span className="pill neutral"><FlameIcon />~{recipe.kcal} kcal</span>}
           {recipe?.protein_g && <span className="pill neutral">{recipe.protein_g} g eiwit</span>}
         </div>
+        {factor !== 1 && <p className="pill" style={{ justifySelf: 'start' }}>Met {guests} {guests === 1 ? 'gast' : 'gasten'}: hoeveelheden voor {portions + guests} porties</p>}
         {meal.again && <p className="pill" style={{ justifySelf: 'start' }}>Restje van gisteren: even opwarmen</p>}
         {recipe?.ingredients?.length ? (
-          <section className="stack"><h3>Wat je nodig hebt</h3><ul className="need">{recipe.ingredients.map((x, i) => <li key={i}>{x}</li>)}</ul></section>
+          <section className="stack"><h3>Wat je nodig hebt</h3><ul className="need">{recipe.ingredients.map((x, i) => <li key={i}>{scaleIngredient(x, factor)}</li>)}</ul></section>
         ) : null}
         {recipe?.steps?.length ? (
           <section className="stack"><h3>Zo maak je het</h3><ol className="steps">{recipe.steps.map((x, i) => <li key={i}>{x}</li>)}</ol></section>

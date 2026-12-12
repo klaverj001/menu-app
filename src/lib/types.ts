@@ -28,6 +28,8 @@ export type PlanDay = {
   lunch: Meal | null
   dinner: Meal | null
   away: boolean
+  /** Guests for dinner that day: its groceries scale with them (set_day_guests). */
+  guests: number
 }
 
 export type Plan = {
@@ -61,6 +63,7 @@ export type ShoppingItem = {
   missing?: boolean   // the store didn't have it: the alternative is what goes in the cart
   full?: number       // the count with everyone home; `count` is that minus the parts for days away
   supply?: string     // a household product (Voorraad) the app put here, not the planner
+  extra_for?: string  // a one-off for that day ("Iets extra?": drinks and snacks for visitors)
   days?: Record<string, number>   // the part of full for each day's dinner, may be a fraction (a shared jar); away = off, rounded up
 }
 

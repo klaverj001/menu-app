@@ -532,3 +532,6 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 .pick-list { display: grid; gap: 4px; max-height: 50vh; overflow: auto; }
 .pick-row { display: flex; align-items: center; gap: 12px; padding: 6px; border-radius: 12px; background: none; border: 1px solid var(--line); text-align: left; color: inherit; font: inherit; cursor: pointer; }
 .list-head a { float: right; }
+
+/* "Iets extra?" on a day: guests and one-off drinks and snacks */
+.extra-strip { width: 100%; border: 0; font: inherit; text-align: left; cursor: pointer; min-height: 56px; font-weight: 500; background: var(--green-50); color: var(--green-900); }
