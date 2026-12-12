@@ -69,6 +69,15 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
   function askAway(day: string, eatPossible: boolean) {
     setEatOut(eatPossible); setNoReceive(!!deliveryOn(day)); setAwayDay(day)
   }
+  // A day away the planner already took off the menu: "Toch thuis" asks it to put dinner back (a 'home' note).
+  const homeNote = (day: string) => data.notes.find((n) => n.kind === 'home' && n.status === 'open' && n.from_date === day)
+  async function backHome(day: string) {
+    const { data: row, error } = await supabase.from('notes')
+      .insert({ household_id: data.household.id, kind: 'home', from_date: day, to_date: day, body: 'Toch thuis eten' }).select('id').single()
+    if (error) { setToast({ text: friendly(error) }); return }
+    setToast({ text: 'De planner zet het avondeten terug', undo: () => { undoAway(row.id) } })
+  }
+
   async function undoAway(id: string) {
     const { error } = await supabase.from('notes').delete().eq('id', id)
     if (error) setToast({ text: friendly(error) })
@@ -155,8 +164,14 @@ export default function MenuScreen({ data, isOwner }: { data: HouseholdData; isO
                 {away
                   ? (
                     <div className="away-strip">
-                      <span>Niet thuis eten</span>
-                      {note && note.status === 'open' && <button className="btn ghost small" onClick={() => undoAway(note.id)}>Ongedaan maken</button>}
+                      {homeNote(d.day)
+                        ? <span>Toch thuis: de planner zet het avondeten terug, meestal binnen een paar minuten.</span>
+                        : <span>Niet thuis eten</span>}
+                      {note && note.status === 'open'
+                        ? <button className="btn ghost small" onClick={() => undoAway(note.id)}>Ongedaan maken</button>
+                        : homeNote(d.day)
+                          ? <button className="btn ghost small" onClick={() => undoAway(homeNote(d.day)!.id)}>Ongedaan maken</button>
+                          : d.day >= today && <button className="btn ghost small" onClick={() => backHome(d.day)}>Toch thuis</button>}
                     </div>
                   )
                   : <MealCard d={d} slot="dinner" {...cardProps} />}
