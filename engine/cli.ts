@@ -100,9 +100,9 @@ async function must<T>(p: PromiseLike<{ data: T; error: { message: string } | nu
 
 type Line = { product_id: string; count: number; for_item?: string | null }
 
-/** Ordering online: a delivery has to be ordered at least this many days ahead (also the rule for "Ander menu",
- *  see new_menu_state in the database). */
-const ORDER_LEAD_DAYS = 2
+/** Ordering online: AH and Picnic take orders until the evening before, so a delivery counts as missed only once
+ *  the day before it has passed without an order. ("Ander menu" keeps its own 2-day rule: new_menu_state.) */
+const ORDER_LEAD_DAYS = 1
 const LOCK_MS = 60 * 60_000   // an app-check run holding the work for longer than this is considered dead
 
 /** Households the planner may plan for. */
