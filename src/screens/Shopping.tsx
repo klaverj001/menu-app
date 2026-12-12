@@ -5,6 +5,7 @@ import { fmtShort, todayISO } from '../lib/dates'
 import StoreBasket from '../components/StoreBasket'
 import StoreList from '../components/StoreList'
 import StoreSwitch from '../components/StoreSwitch'
+import { ChevronIcon } from '../components/Icons'
 
 /** Winkelmandje, per delivery: at Albert Heijn or Picnic a basket that is ordered with one button; "Zelf naar de
  *  winkel" a shopping list to tick off in the store. The store switch sits on top. */
@@ -15,7 +16,13 @@ export default function Shopping({ data, isOwner, onChange }: { data: HouseholdD
   return (
     <Deliveries upcoming={upcoming} doneLabel={store ? 'besteld' : 'gedaan'}
       working={!!data.status && data.status.state === 'planning' && Date.now() - Date.parse(data.status.updated_at) < 3600_000}
-      top={<StoreSwitch householdId={id} store={store} picnicLinked={picnic_linked} isOwner={isOwner} onChange={onChange} />}
+      top={<>
+        <StoreSwitch householdId={id} store={store} picnicLinked={picnic_linked} isOwner={isOwner} onChange={onChange} />
+        <a className="card list-row supplies-link" href="#/supplies">
+          <span className="grow"><b>Huishouden &amp; drogisterij</b><br /><span className="small muted">Wasmiddel, shampoo, wc-papier: komt vanzelf mee als het bijna op is</span></span>
+          <ChevronIcon />
+        </a>
+      </>}
       render={(d) => store
         ? <StoreBasket key={`${d.id}-${store}`} delivery={d} store={store} householdId={id} picnicLinked={picnic_linked} />
         : <StoreList key={d.id} delivery={d} householdId={id} aisleOrder={data.household.aisle_order} onChange={onChange}

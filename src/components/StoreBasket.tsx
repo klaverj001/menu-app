@@ -169,9 +169,17 @@ export default function StoreBasket({ delivery, store, householdId, picnicLinked
       <section className="card flush">
         <div className="list-head"><h3>{basketCount(kept)} producten</h3><span className="small muted">Haal weg wat je nog in huis hebt</span></div>
         <div className="basket">
-          {kept.map((l) => <ProductRow key={l.product.id} l={l} day={day} onChange={(n) => change(l, n)} />)}
+          {kept.filter((l) => !l.supply_id).map((l) => <ProductRow key={l.product.id} l={l} day={day} onChange={(n) => change(l, n)} />)}
         </div>
       </section>
+      {kept.some((l) => l.supply_id) && (
+        <section className="card flush">
+          <div className="list-head"><h3>Huishouden &amp; drogisterij</h3><a className="small" href="#/supplies">Aanpassen</a></div>
+          <div className="basket">
+            {kept.filter((l) => l.supply_id).map((l) => <ProductRow key={l.product.id} l={l} day={day} onChange={(n) => change(l, n)} />)}
+          </div>
+        </section>
+      )}
       {removed.length > 0 && (
         <section className="card flush">
           <div className="list-head"><h3>Van de lijst gehaald</h3></div>

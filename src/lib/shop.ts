@@ -16,10 +16,10 @@ export type StoreProduct = {
   offer: Offer | null
 }
 /** One line of a delivery's basket. count 0 = taken off the list (it can be put back). */
-export type DeliveryLine = { product: StoreProduct; count: number; planned: number; for_item: string | null }
+export type DeliveryLine = { product: StoreProduct; count: number; planned: number; for_item: string | null; supply_id: string | null }
 
 export async function loadDeliveryItems(deliveryId: string, store: Store): Promise<DeliveryLine[]> {
-  const { data, error } = await supabase.from('delivery_items').select('count, planned, for_item, product:products(*)')
+  const { data, error } = await supabase.from('delivery_items').select('count, planned, for_item, supply_id, product:products(*)')
     .eq('delivery_id', deliveryId).eq('store', store)
   if (error) throw error
   return (data as unknown as DeliveryLine[]).filter((l) => l.product)

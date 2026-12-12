@@ -515,3 +515,20 @@ details.ordered > summary::-webkit-details-marker { display: none; }
 .no-stock svg { width: 18px; height: 18px; }
 .no-stock:active { background: var(--green-50); }
 .alt-big { font-size: 18px; font-weight: 700; color: var(--green-700, #2f7a4a); margin: 0; }
+
+/* Huishouden & drogisterij (Voorraad) */
+.supplies-link { padding: 12px 16px; text-decoration: none; color: inherit; }
+.supplies-link svg { width: 20px; height: 20px; color: var(--muted); flex: none; }
+.supply-row { border-bottom: 1px solid var(--line); padding: 8px 16px; display: grid; gap: 6px; }
+.supply-row:last-child { border-bottom: 0; }
+.supply-top { display: flex; align-items: center; gap: 12px; }
+.supply-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.supply-main img, .supply-main .noimg, .pick-row img, .pick-row .noimg { width: 48px; height: 48px; object-fit: contain; flex: none; border-radius: 10px; background: #fff; }
+.supply-main .noimg, .pick-row .noimg { background: var(--green-50); }
+.supply-main .info { display: grid; gap: 2px; min-width: 0; }
+.supply-main .info .on { color: var(--green-700); font-weight: 600; }
+.btn.out { min-width: 64px; }
+.bonus-line { justify-self: start; border: 0; border-radius: 999px; padding: 6px 12px; background: var(--order-soft); color: var(--order-ink); font: inherit; font-size: 14px; cursor: pointer; }
+.pick-list { display: grid; gap: 4px; max-height: 50vh; overflow: auto; }
+.pick-row { display: flex; align-items: center; gap: 12px; padding: 6px; border-radius: 12px; background: none; border: 1px solid var(--line); text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.list-head a { float: right; }

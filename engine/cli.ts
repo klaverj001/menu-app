@@ -279,12 +279,12 @@ async function toFill() {
   const today = new Date().toISOString().slice(0, 10)
   const ds = await must(db.from('deliveries').select('id, household_id, delivers_on, covers_from, covers_to, shopping')
     .in('household_id', ok).gte('delivers_on', today).not('status', 'in', '(ordered,skipped)').order('delivers_on'))
-  const items = await must(db.from('delivery_items').select('delivery_id, store').in('delivery_id', ds.map((d) => d.id)))
+  const items = await must(db.from('delivery_items').select('delivery_id, store').in('delivery_id', ds.map((d) => d.id)).is('supply_id', null))
   const hs = await must(db.from('households').select('id, store').in('id', ok))
   // AH is always filled (it also sorts the self-shopping list into store sections); Picnic only for households that
   // shop at Picnic: its catalogue misses much, so filling it for everyone kept coming back here every hour. A household
   // that switches to Picnic shows up here at once and gets its Picnic baskets then.
-  return ds.filter((d) => (d.shopping ?? []).length).map((d) => {
+  return ds.filter((d) => (d.shopping ?? []).some((l: ShopLine) => !isSupply(l))).map((d) => {
     const store = hs.find((h) => h.id === d.household_id)?.store ?? null
     const need = store === 'picnic' ? ['ah', 'picnic'] : ['ah']
     return { ...d, store, empty: need.filter((st) => !items.some((x) => x.delivery_id === d.id && x.store === st)) }
@@ -300,7 +300,7 @@ async function toAlt() {
   if (!hs.length) return []
   const ds = await must(db.from('deliveries').select('id, household_id, delivers_on, shopping').in('household_id', hs.map((h) => h.id))
     .gte('delivers_on', today).not('status', 'in', '(ordered,skipped)').order('delivers_on'))
-  return ds.map((d) => ({ ...d, lacking: ((d.shopping ?? []) as { alt?: string }[]).filter((l) => !l.alt).length }))
+  return ds.map((d) => ({ ...d, lacking: ((d.shopping ?? []) as { alt?: string; supply?: string }[]).filter((l) => !l.alt && !l.supply).length }))
     .filter((d) => d.lacking)
 }
 
@@ -313,6 +313,11 @@ function asFull(lines: ShopLine[]): ShopLine[] {
     const { full, ...rest } = l
     return l.days ? { ...rest, count: full ?? l.count, full: full ?? l.count } : rest as ShopLine
   })
+}
+/** Household supplies (Voorraad) on a list: the app puts them there and takes them off (sync_supplies). */
+const isSupply = (l: { supply?: unknown }) => !!l.supply
+async function syncSupplies(hh: string) {
+  await must(db.rpc('sync_supplies', { p_household: hh }))
 }
 async function applyAway(deliveryId: string) {
   await must(db.rpc('apply_away', { p_delivery: deliveryId }))
@@ -332,7 +337,7 @@ async function toTag(ok: string[]) {
   const today = new Date().toLocaleDateString('sv-SE')
   const ds = await must(db.from('deliveries').select('id, household_id, delivers_on, covers_from, covers_to, shopping')
     .in('household_id', ok).gte('delivers_on', today).not('status', 'in', '(ordered,skipped)').not('covers_from', 'is', null).order('delivers_on'))
-  return ds.filter((d) => (d.shopping ?? []).length && !(d.shopping as ShopLine[]).some((l) => l.days))
+  return ds.filter((d) => (d.shopping as ShopLine[] ?? []).some((l) => !isSupply(l)) && !(d.shopping as ShopLine[]).some((l) => l.days))
 }
 async function noDinner(ok: string[]) {
   const today = new Date().toLocaleDateString('sv-SE')
@@ -361,13 +366,17 @@ async function fillDelivery(id: string, store: 'ah' | 'picnic', lines: Line[]) {
   }
   const rows = [...merged.values()].map((l) => ({ delivery_id: id, store, product_id: l.product_id, count: Math.min(l.count, 50),
     planned: Math.min(l.count, 50), full_count: Math.min(l.count, 50), for_item: l.for_item }))
-  const products = await must(db.from('products').select('id, price_cents, was_cents, bonus_until, offer').eq('store', store).in('id', rows.map((r) => r.product_id)))
-  const unknown = rows.filter((r) => !products.some((p) => p.id === r.product_id)).map((r) => r.product_id)
+  // Household supplies (Voorraad) on this delivery stay: they are the app's, not the planner's.
+  const supplyRows = await must(db.from('delivery_items').select('product_id, count').eq('delivery_id', id).eq('store', store).not('supply_id', 'is', null))
+  const food = rows.filter((r) => !supplyRows.some((x) => x.product_id === r.product_id))
+  const all = [...food, ...supplyRows]
+  const products = await must(db.from('products').select('id, price_cents, was_cents, bonus_until, offer').eq('store', store).in('id', all.map((r) => r.product_id)))
+  const unknown = food.filter((r) => !products.some((p) => p.id === r.product_id)).map((r) => r.product_id)
   if (unknown.length) fail(`not in the ${store} catalogue: ${unknown.join(', ')}`)
-  await must(db.from('delivery_items').delete().eq('delivery_id', id).eq('store', store).select('product_id'))
-  if (rows.length) await must(db.from('delivery_items').insert(rows).select('product_id'))
-  const items = rows.reduce((n, r) => n + r.count, 0)
-  const total = rows.reduce((n, r) => n + lineTotal(products.find((p) => p.id === r.product_id)!, r.count, d.delivers_on), 0)
+  await must(db.from('delivery_items').delete().eq('delivery_id', id).eq('store', store).is('supply_id', null).select('product_id'))
+  if (food.length) await must(db.from('delivery_items').insert(food).select('product_id'))
+  const items = all.reduce((n, r) => n + r.count, 0)
+  const total = all.reduce((n, r) => n + lineTotal(products.find((p) => p.id === r.product_id)!, r.count, d.delivers_on), 0)
   const totals = { ...(d.totals ?? {}), [store]: { items, total } }
   await must(db.from('deliveries').update({ totals, status: 'filled', updated_at: new Date().toISOString() }).eq('id', id).select('id'))
   // Filled as with everyone home (the basket lines' for_item); then the days away come off.
@@ -488,10 +497,15 @@ async function main() {
       if (!d.covers_from || !d.covers_to) fail('delivery refused: covers_from and covers_to (first and last day it buys for) are required')
       const was = await must(db.from('deliveries').select('status').eq('household_id', args[0]).eq('delivers_on', d.delivers_on))
       if (was[0]?.status === 'ordered') fail('delivery refused: the household already ordered this one')
-      if (Array.isArray(d.shopping)) d.shopping = asFull(d.shopping)
+      if (Array.isArray(d.shopping)) {
+        // The household's own supplies on this delivery stay as the app put them.
+        const cur = await must(db.from('deliveries').select('shopping').eq('household_id', args[0]).eq('delivers_on', d.delivers_on))
+        d.shopping = [...asFull(d.shopping.filter((l: ShopLine) => !isSupply(l))), ...((cur[0]?.shopping ?? []) as ShopLine[]).filter(isSupply)]
+      }
       const row = await must(db.from('deliveries').upsert({ ...d, household_id: args[0], updated_at: new Date().toISOString() },
         { onConflict: 'household_id,delivers_on' }).select('id').single())
       await applyAway(row.id)
+      await syncSupplies(args[0])
       out(row)
       break
     }
@@ -523,7 +537,8 @@ async function main() {
     }
     case 'deliveries': {   // lists as with everyone home (what to copy into a new list); `away` = the days off
       const ds = await must(db.from('deliveries').select('*').eq('household_id', args[0]).gte('delivers_on', new Date(Date.now() - 864e5).toISOString().slice(0, 10)).order('delivers_on'))
-      out({ away: await awayDays(args[0]), deliveries: ds.map((d) => ({ ...d, shopping: asFull(d.shopping ?? []) })) })
+      // Without the household's supplies (Voorraad): those are the app's, the planner leaves them alone.
+      out({ away: await awayDays(args[0]), deliveries: ds.map((d) => ({ ...d, shopping: asFull((d.shopping ?? []).filter((l: ShopLine) => !isSupply(l))) })) })
       break
     }
     case 'set-days': {   // <delivery id> <file.json> {"<item exactly>": {"<day>": n}}: which dinners a line is for
@@ -625,6 +640,8 @@ async function main() {
           && !plans.some((x) => x.household_id === p.household_id))
           .map((p) => ({ id: p.household_id, name: name(p.household_id) })),
       }
+      // Household supplies onto the right deliveries (deliveries come and go; no AI, just the database).
+      for (const h of hs) await syncSupplies(h.id)
       const reminded = await remindDue()
       await flushHeld()
       const nothing = Object.values(todo).every((l) => !l.length)
@@ -704,7 +721,7 @@ async function main() {
     case 'fill-picnic': {   // a delivery's Picnic basket straight from its shopping list (no searching: lines are Picnic products)
       const d = await must(db.from('deliveries').select('shopping').eq('id', args[0]).single())
       const known = await must(db.from('products').select('id, name').eq('store', 'picnic'))
-      const lines = (asFull(d.shopping) as (ShopLine & { product_id?: string })[]).map((l) => ({
+      const lines = (asFull(d.shopping.filter((l: ShopLine) => !isSupply(l))) as (ShopLine & { product_id?: string })[]).map((l) => ({
         product_id: l.product_id ?? known.find((p) => p.name === l.item)?.id, count: l.count, for_item: l.item,
       }))
       const missing = lines.filter((l) => !l.product_id).map((l) => l.for_item)
