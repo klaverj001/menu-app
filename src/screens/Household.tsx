@@ -137,10 +137,12 @@ function Groceries({ data, isOwner, onChange, toast }: { data: HouseholdData; is
         </div>
       )}
       {linkSheet}
-      <div className="list-row"><span className="grow">Waar komen jullie nog meer?<br /><span className="small muted">Voor het vergelijken van prijzen en de aanbiedingen</span></span></div>
-      <div style={{ padding: '0 16px 8px' }}>
-        <ShopPicker householdId={data.household.id} shops={data.household.shops} onChange={onChange} onError={(text) => toast({ text })} />
-      </div>
+      {!store && <>
+        <div className="list-row"><span className="grow">In welke winkels doen jullie boodschappen?<br /><span className="small muted">Voor het vergelijken van prijzen en de aanbiedingen</span></span></div>
+        <div style={{ padding: '0 16px 8px' }}>
+          <ShopPicker householdId={data.household.id} shops={data.household.shops} onChange={onChange} onError={(text) => toast({ text })} />
+        </div>
+      </>}
       <div style={{ height: 8 }} />
     </section>
   )

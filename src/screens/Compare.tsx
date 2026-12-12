@@ -38,6 +38,13 @@ export default function Compare({ data, onChange }: { data: HouseholdData; onCha
   // The engine compares within a minute after a change; until then the shops just chosen have no rows yet.
   const waiting = open.length > 0 && shops.some((c) => c !== 'aldi' && !(rows ?? []).some((r) => r.chain === c))
 
+  // Ordering at AH or Picnic: only that store's prices count, so comparing shops is for doing the shopping yourself.
+  if (data.household.store) return (
+    <>
+      <header className="topbar"><h1>{'Waar is het goedkoopst?'}</h1><a className="btn ghost small" href="#/shopping">Terug</a></header>
+      <p className="muted">Jullie bestellen bij {data.household.store === 'ah' ? 'Albert Heijn' : 'Picnic'}, dus dan tellen alleen hun prijzen. Winkels vergelijken werkt als je zelf boodschappen doet (Huishouden, Boodschappen: Zelf naar de winkel).</p>
+    </>
+  )
   return (
     <>
       <header className="topbar">

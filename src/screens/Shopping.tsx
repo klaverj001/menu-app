@@ -22,7 +22,7 @@ export default function Shopping({ data, isOwner, onChange }: { data: HouseholdD
           <span className="grow"><b>Huishouden &amp; drogisterij</b><br /><span className="small muted">Wasmiddel, shampoo, drinken, snacks: komt vanzelf mee als het bijna op is</span></span>
           <ChevronIcon />
         </a>
-        <div className="shop-links">
+        {!store && <div className="shop-links">
           <a className="card list-row supplies-link" href="#/compare">
             <span className="grow"><b>Waar is het goedkoopst?</b><br /><span className="small muted">Jullie lijst vergeleken per winkel</span></span>
             <ChevronIcon />
@@ -31,11 +31,11 @@ export default function Shopping({ data, isOwner, onChange }: { data: HouseholdD
             <span className="grow"><b>Folders &amp; aanbiedingen</b><br /><span className="small muted">Wat jullie gebruiken in de aanbieding</span></span>
             <ChevronIcon />
           </a>
-        </div>
+        </div>}
       </>}
       render={(d) => store
         ? <StoreBasket key={`${d.id}-${store}`} delivery={d} store={store} householdId={id} picnicLinked={picnic_linked} />
-        : <StoreList key={d.id} delivery={d} householdId={id} aisleOrder={data.household.aisle_order} onChange={onChange}
+        : <StoreList key={d.id} delivery={d} householdId={id} aisleOrder={data.household.aisle_order} shops={data.household.shops ?? []} onChange={onChange}
           asked={data.notes.filter((n) => n.kind === 'missing' && n.status === 'open' && n.from_date === d.delivers_on).map((n) => n.body)} />} />
   )
 }

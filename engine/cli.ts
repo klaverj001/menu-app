@@ -51,6 +51,7 @@
 //   link-picnic <hh> <token-file>           store a Picnic token for a household (engine only)
 //   picnic-token <hh>                       print a household's Picnic token (for the Python cart scripts)
 //   shops [--force]                         comparing shops (no AI): daily price file + offers, comparisons, Monday deals push
+//   deals <hh> <day>                        food offers at a self-shopping household's shops, valid on the shopping day
 //   folder vomar <slot>                     a Vomar folder (folder-deze-week | folder-volgende-week): page images + text
 //   import-offers <chain> <source> <file>   offers read from a folder: [{title, brand, detail, deal, price_cents, was_cents,
 //                                           valid_from, valid_to}] (replaces that source's offers)
@@ -70,7 +71,7 @@ import { fileURLToPath } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 import * as webpush from 'web-push'
 import { lineTotal } from '../src/lib/deals.ts'
-import { CHAINS, PLANNER_TMP, folderRead, saveOffers, shopsTick, vomarFolder, vomarToRead, type Chain } from './shops.ts'
+import { CHAINS, PLANNER_TMP, dealsFor, folderRead, saveOffers, shopsTick, vomarFolder, vomarToRead, type Chain } from './shops.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -637,6 +638,11 @@ async function main() {
     }
     case 'shops': {   // the watcher, every minute: prices, offers, comparisons and the weekly deals notification, when due
       out(await shopsTick(db, push, args.includes('--force')))
+      break
+    }
+    case 'deals': {   // deals <hh> <YYYY-MM-DD>: food offers at the household's shops on the day that list is bought
+      if (!args[0] || !/^\d{4}-\d{2}-\d{2}$/.test(args[1] ?? '')) fail('usage: deals <hh> <YYYY-MM-DD>')
+      out(await dealsFor(db, args[0], args[1]))
       break
     }
     case 'folder': {   // folder vomar <folder-deze-week|folder-volgende-week>: its pages as images + printed text

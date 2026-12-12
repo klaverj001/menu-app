@@ -27,6 +27,13 @@ export default function Folders({ data, onChange }: { data: HouseholdData; onCha
   const now = (deals ?? []).filter((d) => d.offer.valid_to >= today).sort((a, b) => a.item.localeCompare(b.item) || a.offer.chain.localeCompare(b.offer.chain))
   const byItem = [...new Set(now.map((d) => d.item))].map((item) => ({ item, deals: now.filter((d) => d.item === item) }))
 
+  // Ordering at AH or Picnic: only that store's prices count, so comparing shops is for doing the shopping yourself.
+  if (data.household.store) return (
+    <>
+      <header className="topbar"><h1>{'Folders & aanbiedingen'}</h1><a className="btn ghost small" href="#/shopping">Terug</a></header>
+      <p className="muted">Jullie bestellen bij {data.household.store === 'ah' ? 'Albert Heijn' : 'Picnic'}, dus dan tellen alleen hun prijzen. Winkels vergelijken werkt als je zelf boodschappen doet (Huishouden, Boodschappen: Zelf naar de winkel).</p>
+    </>
+  )
   return (
     <>
       <header className="topbar">

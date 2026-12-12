@@ -409,8 +409,9 @@ export async function shopsTick(db: SupabaseClient, push: (hh: string, title: st
     } catch (e) { errors.push(`vomar: ${(e as Error).message}`) }
   }
 
-  // Comparisons: again whenever a list, the shops, the offers or the prices changed.
-  const { data: hs, error } = await db.from('households').select('id, name, shops, deals_week').not('shops', 'is', null)
+  // Comparisons: again whenever a list, the shops, the offers or the prices changed. Only for households that shop
+  // themselves: ordering at AH or Picnic, only that store's prices count.
+  const { data: hs, error } = await db.from('households').select('id, name, shops, deals_week, store').not('shops', 'is', null).is('store', null)
   if (error) throw new Error(error.message)
   const ids = (hs ?? []).map((h) => h.id)
   const { data: dsig } = ids.length ? await db.from('deliveries').select('id, updated_at').in('household_id', ids).gte('delivers_on', today) : { data: [] }
@@ -448,6 +449,34 @@ export async function shopsTick(db: SupabaseClient, push: (hh: string, title: st
   }
   writeState(st)
   return { did, errors, vomar_to_read: st.vomar_new ?? [] }
+}
+/** Words of a dinner's main ingredients: offers with one of these are worth a look when choosing dinners. */
+const MAIN = ('kip kipfilet kipdij kippen drumstick gehakt rundergehakt rund runder biefstuk stoofvlees varken varkens karbonade '
+  + 'schnitzel worst rookworst spek ham kalkoen lam zalm vis kabeljauw tonijn garnalen pangasius koolvis tofu tempeh vega '
+  + 'kaas feta halloumi mozzarella eieren paprika courgette broccoli bloemkool spinazie sperziebonen wortel winterpeen prei '
+  + 'champignons tomaten aubergine kool spruitjes andijvie boerenkool zuurkool aardappelen krieltjes pasta spaghetti rijst '
+  + 'noedels gnocchi wraps tortilla linzen kikkererwten bonen').split(' ')
+/** This week's food offers at a household's shops, valid on the day the list is bought (for choosing dinners). */
+export async function dealsFor(db: SupabaseClient, hh: string, day: string) {
+  const { data: h, error } = await db.from('households').select('store, shops').eq('id', hh).single()
+  if (error) throw new Error(error.message)
+  if (h.store || !h.shops?.length) return { shops: h.shops ?? [], day, offers: [], note: h.store ? 'orders at a store: no other shops' : 'no shops chosen' }
+  const { data, error: e2 } = await db.from('store_offers').select('chain, title, brand, detail, deal, price_cents, was_cents, valid_from, valid_to')
+    .in('chain', h.shops).lte('valid_from', day).gte('valid_to', day).limit(5000)
+  if (e2) throw new Error(e2.message)
+  const seen = new Set<string>()
+  const offers = (data ?? []).filter((o) => {
+    const w = words(o.title)
+    if (!w.some((x) => MAIN.some((m) => names(m, x) || x.startsWith(m)))) return false
+    const k = `${o.chain}|${o.title}`
+    if (seen.has(k)) return false
+    seen.add(k); return true
+  })
+  // At most 15 per shop (AH alone has thousands of Bonus products), the biggest discounts first.
+  const off = (o: { price_cents: number | null; was_cents: number | null }) => (o.was_cents && o.price_cents ? 1 - o.price_cents / o.was_cents : 0.2)
+  const picked = h.shops.flatMap((c: string) => offers.filter((o) => o.chain === c).sort((a, b) => off(b) - off(a)).slice(0, 15))
+  return { shops: h.shops, day, offers: picked.map((o) => ({ shop: CHAIN_NAME[o.chain as Chain], product: [o.brand, o.title].filter(Boolean).join(' '), detail: o.detail, deal: o.deal,
+    price: o.price_cents != null ? (o.price_cents / 100).toFixed(2) : null, until: o.valid_to })) }
 }
 /** "Magere kwark 500 g" -> "magere kwark" for a notification. */
 function short(item: string) {

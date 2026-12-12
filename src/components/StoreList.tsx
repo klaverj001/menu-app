@@ -5,19 +5,42 @@
 // own route through its store ("Route aanpassen"; households.aisle_order, shared by everyone in the household).
 // "Niet verkrijgbaar?": the line shows the planner's alternative (`alt`) and that is what you tick off; when there is
 // none, or the store doesn't have that either, the planner is asked for something else (a 'missing' note).
+// With shops chosen (Huishouden), each line shows its cheapest shop and this week's offers for it, and "Per winkel"
+// groups the list by that shop (lib/compare, filled by the engine; no AI).
 import { useEffect, useRef, useState } from 'react'
 import type { Delivery, ShoppingItem } from '../lib/types'
-import { fmtLong, fmtShort } from '../lib/dates'
+import { euros, fmtLong, fmtShort } from '../lib/dates'
 import { friendly } from '../lib/errors'
 import { askAlternative, listText, markOrdered, setChecked, setMissing, useSecondAlt } from '../lib/shop'
 import { AISLES, byAisle, routeOrder, useCategories, type Aisle } from '../lib/aisles'
 import { supabase } from '../lib/supabase'
+import { SHOPS, loadCompare, loadDeals, shopName, type Deal, type PriceRow } from '../lib/compare'
 import { CheckIcon, SwapIcon } from './Icons'
 import { Sheet, Toast, type ToastMsg } from './ui'
 
-type Props = { delivery: Delivery; householdId: string; aisleOrder: string[] | null; onChange: () => void; asked: string[] }
+type Props = { delivery: Delivery; householdId: string; aisleOrder: string[] | null; shops: string[]; onChange: () => void; asked: string[] }
 
-export default function StoreList({ delivery, householdId, aisleOrder, onChange, asked }: Props) {
+export default function StoreList({ delivery, householdId, aisleOrder, shops, onChange, asked }: Props) {
+  // Where each line is cheapest, and offers for it, at the household's shops.
+  const [prices, setPrices] = useState<PriceRow[]>([])
+  const [deals, setDeals] = useState<Deal[]>([])
+  const shopKey = shops.join(',')
+  useEffect(() => {
+    if (!shopKey) { setPrices([]); setDeals([]); return }
+    const load = () => {
+      loadCompare(householdId).then((r) => setPrices(r.filter((x) => x.delivery_id === delivery.id))).catch(() => {})
+      loadDeals(householdId).then(setDeals).catch(() => {})
+    }
+    load()
+    const ch = supabase.channel(`list-prices-${delivery.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'price_compare', filter: `household_id=eq.${householdId}` }, load).subscribe()
+    return () => { supabase.removeChannel(ch) }
+  }, [householdId, delivery.id, shopKey])
+  const cheapest = (item: string) => prices.filter((p) => p.item === item && shops.includes(p.chain)).sort((a, b) => a.cost_cents - b.cost_cents)[0]
+  const dealsFor = (item: string) => deals.filter((d) => d.item === item && shops.includes(d.offer.chain) && d.offer.valid_to >= delivery.delivers_on && d.offer.valid_from <= delivery.delivers_on)
+  const perShopKey = `per-shop-${householdId}`
+  const [perShop, setPerShop] = useState(() => localStorage.getItem(perShopKey) === '1')
+  const togglePerShop = () => { const v = !perShop; setPerShop(v); localStorage.setItem(perShopKey, v ? '1' : '0') }
   // The "Niet verkrijgbaar" sheet: which line, and whether it shows the first or the second alternative.
   const [noStock, setNoStock] = useState<{ it: ShoppingItem; second: boolean } | null>(null)
   const [toast, setToast] = useState<ToastMsg | null>(null)
@@ -33,7 +56,16 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange,
   useEffect(() => setMine({}), [delivery.shopping])
   const cats = useCategories(delivery.id)
   // count 0 = only for dinners nobody is home for ("Niet thuis eten"): off the list until they are home.
-  const groups = byAisle(delivery.shopping.filter((i) => i.count > 0).map((i) => ({ ...i, checked: mine[i.item] ?? !!i.checked })), cats, route)
+  const open = delivery.shopping.filter((i) => i.count > 0).map((i) => ({ ...i, checked: mine[i.item] ?? !!i.checked }))
+  // "Per winkel": one block per shop (its own aisles inside), in the order of the shops; lines no shop has go last.
+  const shopOf = (it: ShoppingItem) => cheapest(it.item)?.chain ?? ''
+  const groups = perShop && prices.length
+    ? [...SHOPS.map((s) => s.id as string), ''].flatMap((c) => {
+        const mineHere = open.filter((it) => shopOf(it) === c)
+        if (!mineHere.length) return []
+        return [{ aisle: (c ? shopName(c) : 'Overal te krijgen') as Aisle, items: byAisle(mineHere, cats, route).flatMap((g) => g.items) }]
+      })
+    : byAisle(open, cats, route)
   const items = groups.flatMap((g) => g.items)
   const done = items.filter((i) => i.checked).length
   const finished = delivery.status === 'ordered'
@@ -126,6 +158,7 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange,
             <div className="bar" aria-hidden><div style={{ width: `${items.length ? (done / items.length) * 100 : 0}%` }} /></div>
           </div>
           <div className="shop-actions">
+            {prices.length > 0 && <button className={`chip ${perShop ? 'on' : ''}`} aria-pressed={perShop} onClick={togglePerShop}>Per winkel</button>}
             <button className="chip" onClick={() => setEditing(true)}>Route</button>
             <button className="chip" onClick={copy}>Kopieer lijst</button>
           </div>
@@ -153,6 +186,18 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange,
                             : it.alt ? <span className="alt">{it.alt}</span> : null}
                         </> : it.item}
                         {it.extra_for && <span className="small muted"> · extra voor {fmtShort(it.extra_for)}</span>}
+                        {(() => {
+                          const c = cheapest(it.item)
+                          const ds = dealsFor(it.item)
+                          if (!c && !ds.length) return null
+                          return (
+                            <span className="shop-hint small">
+                              {c && !perShop && <span className="muted">{shopName(c.chain)} {euros(c.cost_cents)}</span>}
+                              {c && perShop && <span className="muted">{euros(c.cost_cents)}</span>}
+                              {ds.slice(0, 2).map((d) => <span key={d.offer.id} className="deal-tag">{shopName(d.offer.chain)}: {d.offer.deal ?? 'aanbieding'}{d.offer.price_cents != null ? ` ${euros(d.offer.price_cents)}` : ''}</span>)}
+                            </span>
+                          )
+                        })()}
                       </span>
                     </label>
                     {!it.checked && (
