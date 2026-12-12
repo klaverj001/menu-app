@@ -70,7 +70,7 @@ import { fileURLToPath } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 import * as webpush from 'web-push'
 import { lineTotal } from '../src/lib/deals.ts'
-import { CHAINS, PLANNER_TMP, saveOffers, shopsTick, vomarFolder, vomarToRead, type Chain } from './shops.ts'
+import { CHAINS, PLANNER_TMP, folderRead, saveOffers, shopsTick, vomarFolder, vomarToRead, type Chain } from './shops.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -652,6 +652,7 @@ async function main() {
       if (bad.length) fail(`import-offers refused, nothing written: ${bad.length} offers without title or valid_from/valid_to (YYYY-MM-DD)`)
       const keep = ['title', 'brand', 'detail', 'deal', 'price_cents', 'was_cents', 'valid_from', 'valid_to', 'link', 'image']
       await saveOffers(db, chain as Chain, source, list.map((o) => Object.fromEntries(keep.filter((k) => o[k] != null).map((k) => [k, o[k]]))) as never)
+      folderRead(source)
       // The folder's page images are no longer needed.
       if (source.startsWith('vomar:')) rmSync(join(PLANNER_TMP, 'folders', `vomar-${source.slice(6)}`), { recursive: true, force: true })
       out({ ok: true, chain, source, offers: list.length })

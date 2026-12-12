@@ -34,6 +34,12 @@ const readState = (): State => { try { return JSON.parse(readFileSync(STATE, 'ut
 const writeState = (s: State) => { mkdirSync(CACHE, { recursive: true }); writeFileSync(STATE, JSON.stringify(s, null, 1)) }
 /** Vomar folders the planner still has to read (todo's `folders`). */
 export const vomarToRead = () => readState().vomar_new ?? []
+/** A folder was read (import-offers): off the to-read list at once, not only at the next hourly check. */
+export function folderRead(source: string) {
+  const st = readState()
+  st.vomar_new = (st.vomar_new ?? []).filter((v) => `vomar:${v.slug}` !== source)
+  writeState(st)
+}
 
 const amsterdam = (d = new Date()) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' })
 const hourNow = () => Number(new Date().toLocaleString('en-GB', { timeZone: 'Europe/Amsterdam', hour: '2-digit', hour12: false }))
