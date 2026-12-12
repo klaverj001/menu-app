@@ -12,7 +12,7 @@ import { friendly } from '../lib/errors'
 import { askAlternative, listText, markOrdered, setChecked, setMissing, useSecondAlt } from '../lib/shop'
 import { AISLES, byAisle, routeOrder, useCategories, type Aisle } from '../lib/aisles'
 import { supabase } from '../lib/supabase'
-import { CheckIcon } from './Icons'
+import { CheckIcon, SwapIcon } from './Icons'
 import { Sheet, Toast, type ToastMsg } from './ui'
 
 type Props = { delivery: Delivery; householdId: string; aisleOrder: string[] | null; onChange: () => void; asked: string[] }
@@ -118,37 +118,49 @@ export default function StoreList({ delivery, householdId, aisleOrder, onChange,
   return (
     <>
       {head}
-      <section className="card flush">
-        <div className="list-head tick-head">
-          <h3>{done} van {items.length} in je mandje</h3>
-          <span className="row" style={{ gap: 4 }}>
-            <button className="btn ghost small" onClick={() => setEditing(true)}>Route</button>
-            <button className="btn ghost small" onClick={copy}>Kopieer lijst</button>
-          </span>
+      <section className="card flush shop-card">
+        <div className="shop-top">
+          <div className="shop-progress">
+            <b>{done} van {items.length}</b> <span className="muted">in je mandje</span>
+            <div className="bar" aria-hidden><div style={{ width: `${items.length ? (done / items.length) * 100 : 0}%` }} /></div>
+          </div>
+          <div className="shop-actions">
+            <button className="chip" onClick={() => setEditing(true)}>Route</button>
+            <button className="chip" onClick={copy}>Kopieer lijst</button>
+          </div>
         </div>
-        <div className="progress-row" aria-hidden><div className="bar"><div style={{ width: `${items.length ? (done / items.length) * 100 : 0}%` }} /></div></div>
-        <div className="shop-list tick-list">
-          {groups.map((g) => (
-            <div key={g.aisle} className="aisle">
-              <h4 className="aisle-name">{g.aisle}</h4>
-              {g.items.map((it) => (
-                <div key={it.item} className={`shop-item-row${it.checked ? ' done' : ''}`}>
-                  <label className={`shop-item${it.checked ? ' done' : ''}`}>
-                    <input type="checkbox" checked={it.checked} onChange={(e) => tick(it.item, e.target.checked)} />
-                    <span className="name">
-                      {it.missing ? <><s className="muted">{it.item}</s><br />
-                        {asked.includes(it.item) ? <span className="small muted">De planner zoekt iets anders…</span>
-                          : it.alt ? <span className="alt">Neem: {it.alt}</span> : null}</> : it.item}
-                    </span>
-                    <span className="count">{it.count > 1 ? `${it.count}×` : ''}</span>
-                  </label>
-                  {!it.checked && (
-                    <button className="icon-btn flat no-stock" aria-label={`${it.item} niet verkrijgbaar`} onClick={() => setNoStock({ it, second: false })}>⋯</button>
-                  )}
-                </div>
-              ))}
-            </div>
-          ))}
+        <div className="tick-list">
+          {groups.map((g) => {
+            // In the store you walk the aisle: what is still to get first, what is in the cart sinks to the bottom.
+            const left = g.items.filter((i) => !i.checked)
+            const rows = [...left, ...g.items.filter((i) => i.checked)]
+            return (
+              <div key={g.aisle} className={`aisle${left.length ? '' : ' aisle-done'}`}>
+                <h4 className="aisle-name">
+                  <span>{g.aisle}</span>
+                  <span className="aisle-count">{left.length ? `${g.items.length - left.length}/${g.items.length}` : <CheckIcon />}</span>
+                </h4>
+                {rows.map((it) => (
+                  <div key={it.item} className={`shop-row${it.checked ? ' done' : ''}`}>
+                    <label className="shop-item">
+                      <input type="checkbox" checked={it.checked} onChange={(e) => tick(it.item, e.target.checked)} />
+                      <span className="name">
+                        {it.count > 1 && <span className="qty">{it.count}×</span>}
+                        {it.missing ? <>
+                          <s className="was">{it.item}</s>
+                          {asked.includes(it.item) ? <span className="alt wait">De planner zoekt iets anders…</span>
+                            : it.alt ? <span className="alt">{it.alt}</span> : null}
+                        </> : it.item}
+                      </span>
+                    </label>
+                    {!it.checked && (
+                      <button className="no-stock" aria-label={`${it.item} niet verkrijgbaar`} onClick={() => setNoStock({ it, second: false })}><SwapIcon /></button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )
+          })}
         </div>
       </section>
       <div className="order-bar">
