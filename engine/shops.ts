@@ -295,7 +295,10 @@ const VOMAR_SLOTS = ['folder-deze-week', 'folder-volgende-week']
 async function vomarSlugs() {
   const out: { slot: string; slug: string }[] = []
   for (const slot of VOMAR_SLOTS) {
-    const r = await get(`https://view.publitas.com/${slot}`)
+    let r: Response
+    // Between folders (Saturday evening until the new one is up) Vomar has no next week's folder: nothing to read yet.
+    try { r = await get(`https://view.publitas.com/${slot}`) }
+    catch (e) { if (slot === 'folder-volgende-week' && /HTTP 404$/.test((e as Error).message)) continue; throw e }
     const slug = new URL(r.url).pathname.split('/').filter(Boolean)[1]
     await r.body?.cancel()
     if (slug) out.push({ slot, slug })
@@ -400,12 +403,12 @@ export async function shopsTick(db: SupabaseClient, push: (hh: string, title: st
     st.offers_on = today
   }
   if (force || Date.now() - (st.vomar_checked ?? 0) > 3600_000) {
+    st.vomar_checked = Date.now()   // also after a failure: try again in an hour, not every minute
     try {
       const slugs = await vomarSlugs()
       const { data } = await db.from('store_offers').select('source').eq('chain', 'vomar')
       const have = new Set((data ?? []).map((r) => r.source))
       st.vomar_new = slugs.filter((s) => !have.has(`vomar:${s.slug}`))
-      st.vomar_checked = Date.now()
     } catch (e) { errors.push(`vomar: ${(e as Error).message}`) }
   }
 
